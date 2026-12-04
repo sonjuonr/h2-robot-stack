@@ -4,7 +4,8 @@
 
 | Role | Current host | Runs |
 | --- | --- | --- |
-| Operator / GPU | parklab (`10.1.100.29`) | dashboard, ACT inference, SSH tunnels, optional SSD |
+| Operator / ACT GPU | parklab (`10.1.100.29`) | dashboard, ACT inference, SSH tunnels, optional SSD |
+| GR00T GPU | GB300 (`100.68.14.12`) | fine-tuned checkpoint and GR00T inference server |
 | Robot computer | PC2 (`192.168.123.162`, via Thor) | arm runner or PICO collector, DDS on `eth0` |
 | Vision / hands | Thor (`10.1.100.213`, robot side `192.168.123.163`) | cameras, Sharpa hand/tactile service |
 | Headset | PICO | Vuer VR page and controller input for collection |
@@ -36,12 +37,12 @@ THOR=unitree@10.1.100.213 bash teleop/h2_real/deploy.sh
    Open the **local URL printed in the terminal**. It contains a per-machine access token; do not paste that URL into source control or share it. The console listens on `127.0.0.1:8092`.
 3. In **Shared H2 preparation**, confirm the physical checks. Enter **Damp (FSM 1)**, then **StandUp (FSM 4)** while H2 is still fully suspended. Only after FSM 4 is verified, lower both feet slowly onto the floor, keep the rope attached with slight slack, and confirm grounded status in the console. A page reload or dashboard restart may require the physical confirmation again.
 4. If Thor restarted, use the console's **Initialize Thor hardware** command in your own terminal. The source for `~/h2_teleop/init_act_thor.sh` is in this repository. Enter the Thor sudo password in that terminal; wait for `THOR_SUDO_OK`, then click **Recheck status**. That script loads camera modules, restarts `nvargus-daemon`, and configures the tactile network aliases. It does not command robot joints. If the driver bundle is missing or camera devices fail to appear, resolve that before starting cameras.
-5. Click **Start cameras** and **Start hand service**. Check the live statuses. If a prior ACT HOLD left the hand reset marker, first Park the ACT runner and use **Reset hand service after Park** with fingers clear.
+5. Click **Start cameras** and **Start hand service**. Check the live statuses. If a prior policy HOLD left the hand reset marker, first Park the runner and use **Reset hand service after Park** with fingers clear.
 6. If collecting raw data, connect the `thinkplus` exFAT SSD to PC2. Click **Mount USB on PC2**. If PC2 asks for sudo, copy the displayed command, execute it in your parklab terminal, enter the password there, then click **Recheck status**. The console checks the partition label, mountpoint, write access, root-device separation and free space. No data goes into GitHub.
-7. Continue in the desired tab: [ACT Evaluation](WEB_CONSOLE.md#act-evaluation) or [Data Collection](WEB_CONSOLE.md#data-collection).
+7. Continue in the desired tab: [Model Evaluation](WEB_CONSOLE.md#model-evaluation) or [Data Collection](WEB_CONSOLE.md#data-collection).
 
 For manual PC2/Thor commands and the original controller details, see [`h2_real/RUNBOOK.md`](../Humanoid_VR_Teleop/xr_teleoperate/teleop/h2_real/RUNBOOK.md). Its early suspended-mode notes are historical; the console above is the current standing workflow.
 
 ## Shut down or switch modes
 
-Finish or discard an active data episode before parking. In the ACT tab, use **HOLD** for a controlled pause, then **Return to A pose** or **Park arms and release control** after the displayed physical checks. In Data Collection, **Park collector** moves the arms to the side while keeping arm control enabled. **Release arm control after suspension** has a separate full-suspension check and is for the end of that workflow. Observe the real robot after every motion. Use the physical E-stop for an unsafe movement.
+Finish or discard an active data episode before parking. In the Model Evaluation tab, use **HOLD** for a controlled pause, then **Return to A pose** or **Park arms and release control** after the displayed physical checks. In Data Collection, **Park collector** moves the arms to the side while keeping arm control enabled. **Release arm control after suspension** has a separate full-suspension check and is for the end of that workflow. Observe the real robot after every motion. Use the physical E-stop for an unsafe movement.

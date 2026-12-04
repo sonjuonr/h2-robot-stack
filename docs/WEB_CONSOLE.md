@@ -1,6 +1,6 @@
 # Web console: buttons and state transitions
 
-Start on parklab with `./start_dashboard.sh`, then open the URL printed in that terminal. The page is English, has a shared H2 preparation panel, an **ACT Evaluation** tab and a separate **Data Collection** tab. Live status refreshes automatically; **Recheck status** requests another read. The strip at the top records H2 motor case/winding temperatures and voltage, and can download that day's JSONL log. An unavailable or stale temperature is not a safe reading.
+Start on parklab with `./start_dashboard.sh`, then open the URL printed in that terminal. The page is English, has a shared H2 preparation panel, a **Model Evaluation** tab and a separate **Data Collection** tab. Live status refreshes automatically; **Recheck status** requests another read. The strip at the top records H2 motor case/winding temperatures and voltage, and can download that day's JSONL log. An unavailable or stale temperature is not a safe reading.
 
 The dashboard talks to PC2 and Thor through SSH. A button reports that a request was accepted; confirm completion in the state chip and by looking at the real robot. If a command fails, the feedback message explains the rejected prerequisite or unavailable service. Keep the physical E-stop staffed throughout motion.
 
@@ -8,16 +8,16 @@ The dashboard talks to PC2 and Thor through SSH. A button reports that a request
 
 Follow [STARTUP.md](STARTUP.md) for suspension, Damp, StandUp, grounded confirmation, Thor initialization, camera and hand services, and the optional PC2 SSD mount. The physical checkboxes are operator confirmations; the software cannot see whether a rope is bearing load or an arm path is clear.
 
-## ACT Evaluation
+## Model Evaluation
 
-ACT requires the trained model at `h2_train/runs/coffee_box_act_20261202/best_model/`. Its files are excluded from this repository. `Start ACT inference` loads that model on parklab and starts trial logging under `h2_train/runs/`; `Connect tunnels` connects PC2 to the local inference and control ports. `Connect runner` starts `h2_real/run_act_policy.py` on PC2 and holds the arms at the side pose. Only one arm controller may run at a time.
+Choose **ACT** or **GR00T**, then click **Use selected model** before connecting a runner. The choice is saved on parklab; it cannot change while the runner or collector owns arm control. ACT requires the trained model at `h2_train/runs/coffee_box_act_20261202/best_model/`. `Start ACT inference` loads that model locally and records trials under `h2_train/runs/`. GR00T requires a fine-tuned checkpoint and `serve_gr00t_policy.py` running on GB300; **Connect GB300 inference** starts the local SSH forward. See [MODELS.md](MODELS.md) for the exact commands. The console checks the selected server's model type and recording directory before enabling **Connect tunnels**. `Connect runner` starts `h2_real/run_act_policy.py` on PC2 and holds the arms at the side pose. Only one arm controller may run at a time.
 
 After the physical motion checks, **Move arms to A pose** moves to the training start pose. **Start policy + record** begins autonomous inference and a trial recording. The dashboard launches the runner with no duration limit; it continues until **HOLD** or a fault. **HOLD · Freeze arms and hands** latches measured positions while the runner and hand motors remain enabled. HOLD is not a physical emergency stop.
 
 After a user-initiated HOLD, choose one of these paths:
 
 - **Return to A pose**: Parks to the side, exits the old runner, resets the hand service, reconnects a new runner and moves to A. It does **not** restart inference; press **Start policy + record** when ready.
-- **Park arms and release control**: Parks the arms to the side and exits the ACT runner. Confirm the real arm pose and standing stability. A later run requires a hand reset if the console asks for it, then **Connect runner** and **Move arms to A pose**.
+- **Park arms and release control**: Parks the arms to the side and exits the selected policy runner. Confirm the real arm pose and standing stability. A later run requires a hand reset if the console asks for it, then **Connect runner** and **Move arms to A pose**.
 
 A fault-triggered HOLD requires inspection and Park before retrying. Do not use the recovery button to bypass a motor, camera, hand or tracking fault. `run_act_policy.py` supports keyboard `r` to run, Space/`s`/Ctrl-C to HOLD, and `x` to park when run manually; the web controls provide the same workflow without entering the terminal.
 
@@ -29,14 +29,14 @@ Use **Connect PICO tunnel** to expose PC2's VR service on parklab port 8012. **C
 
 With the physical checks satisfied, **Move to collection A pose** moves the arms to the collection home. **Start episode · align wrists** waits for both controller wrists to align before recording begins. The `Skip alignment and record now` button bypasses that alignment gate deliberately. During a recording, use **Save success**, **Save failure**, **Mark perturbation**, or **Discard episode**. The PICO controller also supports right A for start/success, right B for failure, left X for a perturbation mark, and long left Y for discard. Watch the page state after every action; the status is the record of whether the episode actually saved.
 
-**Park collector · keep arms enabled** moves to the side and leaves control active. **Release arm control after suspension** releases it only after H2 is fully off the floor, the rope is taking the load and the E-stop is staffed. Do not use the ACT HOLD button while collecting; it controls the ACT runner only. If the collector reports a fault, stop collection and inspect the PC2 log and robot before another command.
+**Park collector · keep arms enabled** moves to the side and leaves control active. **Release arm control after suspension** releases it only after H2 is fully off the floor, the rope is taking the load and the E-stop is staffed. Do not use the policy HOLD button while collecting; it controls the policy runner only. If the collector reports a fault, stop collection and inspect the PC2 log and robot before another command.
 
 ## Local addresses and logs
 
 | Item | Current location |
 | --- | --- |
 | Operator console | URL printed by `start_dashboard.sh` on parklab; loopback port 8092 |
-| ACT runner web service | PC2 loopback port 8091, token kept on PC2 |
+| Policy runner web service | PC2 loopback port 8091, token kept on PC2; available only while the runner is active |
 | Collector web service | PC2 loopback port 8090, token kept on PC2 |
 | PICO Vuer | PC2 port 8012 through parklab tunnel; HTTPS/WSS |
 | Dashboard/runner logs | `/tmp/h2_act_*dashboard.log`, `/tmp/h2_collect_dashboard.log` |

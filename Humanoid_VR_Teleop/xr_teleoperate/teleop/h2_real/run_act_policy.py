@@ -1,6 +1,6 @@
-"""Run coffee-box ACT on a standing H2 from PC2, with a latched keyboard hold.
+"""Run ACT or GR00T on a standing H2 from PC2, with a latched keyboard hold.
 
-Start the GPU server (h2_train/serve_act_policy.py) first. This file runs on PC2 in
+Start the matching ACT or GR00T GPU server first. This file runs on PC2 in
 the h2tele environment. It never changes the H2 FSM. The keyboard must remain
 attached to this terminal: r starts policy, SPACE/s/Ctrl-C freezes arms and hands,
 x deliberately parks and releases arm_sdk after the hold. A physical e-stop remains
@@ -111,8 +111,10 @@ class HandClient:
 
 
 class PolicyClient:
-    def __init__(self, endpoint, timeout_ms):
+    def __init__(self, endpoint, timeout_ms, model="act"):
         self.timeout_ms = timeout_ms
+        self.model = model
+        self.cameras = ("head_left", "wrist_left")
         self.ctx = zmq.Context()
         self.sock = self.ctx.socket(zmq.REQ)
         self.sock.setsockopt(zmq.LINGER, 0)
@@ -125,25 +127,48 @@ class PolicyClient:
         self.sock.send_json({"ping": True})
         reply = self.sock.recv_json()
         if not reply.get("ok"):
-            raise RuntimeError(f"ACT server preflight: {reply}")
+            raise RuntimeError(f"Policy server preflight: {reply}")
+        if reply.get("model_type", "act") != self.model:
+            raise RuntimeError(f"Selected {self.model.upper()}, but inference server reports {reply.get('model_type', 'act').upper()}")
+        if self.model == "gr00t":
+            cameras = tuple(reply.get("cameras", ()))
+            if cameras not in (("head_left", "wrist_left"),
+                               ("head_left", "wrist_left", "wrist_right")):
+                raise RuntimeError(f"GR00T checkpoint cameras are unsupported: {cameras}")
+            self.cameras = cameras
         return reply
 
-    def action(self, state, head_jpeg, wrist_jpeg, reset=False):
+    def _request(self, state, head_jpeg, wrist_jpeg, right_jpeg=None, reset=False, prime=False):
         self.seq += 1
+        if "wrist_right" in self.cameras and right_jpeg is None:
+            raise ValueError("GR00T requires the right wrist camera")
         try:
-            self.sock.send_multipart([json.dumps({"seq": self.seq, "state": state.tolist(), "reset": reset}).encode(),
-                                      head_jpeg, wrist_jpeg])
+            header = json.dumps({"seq": self.seq, "state": state.tolist(),
+                                 "reset": reset, "prime": prime}).encode()
+            parts = [header, head_jpeg, wrist_jpeg]
+            if "wrist_right" in self.cameras:
+                parts.append(right_jpeg)
+            self.sock.send_multipart(parts)
         except zmq.Again as exc:
-            raise RuntimeError(f"ACT request send timed out after {self.timeout_ms} ms") from exc
+            raise RuntimeError(f"Policy request send timed out after {self.timeout_ms} ms") from exc
         try:
             reply = self.sock.recv_json()
         except zmq.Again as exc:
-            raise RuntimeError(f"ACT reply timed out after {self.timeout_ms} ms") from exc
+            raise RuntimeError(f"Policy reply timed out after {self.timeout_ms} ms") from exc
         if reply.get("seq") != self.seq or "error" in reply:
-            raise RuntimeError(f"ACT reply: {reply}")
+            raise RuntimeError(f"Policy reply: {reply}")
+        return reply
+
+    def prime(self, state, head_jpeg, wrist_jpeg, right_jpeg=None):
+        reply = self._request(state, head_jpeg, wrist_jpeg, right_jpeg, prime=True)
+        if not reply.get("priming"):
+            raise RuntimeError("GR00T server did not accept the A-pose preflight")
+
+    def action(self, state, head_jpeg, wrist_jpeg, right_jpeg=None, reset=False):
+        reply = self._request(state, head_jpeg, wrist_jpeg, right_jpeg, reset=reset)
         action = np.asarray(reply["action"], float)
         if action.shape != (16,) or not np.isfinite(action).all():
-            raise RuntimeError("ACT action must be 16 finite numbers")
+            raise RuntimeError("Policy action must be 16 finite numbers")
         return action
 
     def close(self):
@@ -152,7 +177,8 @@ class PolicyClient:
 
 
 class StopGate:
-    def __init__(self):
+    def __init__(self, model="act"):
+        self.model = model
         self.arm = None
         self.ik = None
         self.hands = None
@@ -170,7 +196,7 @@ class StopGate:
 
     def status(self):
         with self.lock:
-            return {"phase": self.phase, "hold_reason": self.hold_reason,
+            return {"phase": self.phase, "model": self.model, "hold_reason": self.hold_reason,
                     "record_dir": self.record_dir,
                     "ready": self.ready.is_set(), "running": self.running,
                     "stopped": self.stopped.is_set()}
@@ -275,7 +301,8 @@ def move_to_prepare(gate, target, vmax):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--server", required=True, help="GPU ACT server, e.g. tcp://<GB300-IP>:47020")
+    p.add_argument("--server", required=True, help="selected GPU policy server")
+    p.add_argument("--model", choices=("act", "gr00t"), default="act")
     p.add_argument("--camera-host", default="192.168.123.163")
     p.add_argument("--hand-host", default="192.168.123.163")
     p.add_argument("--iface", default="eth0")
@@ -290,7 +317,7 @@ def main():
     p.add_argument("--web-host", default="127.0.0.1", help="bind locally; access from parklab through an SSH tunnel")
     p.add_argument("--web-port", type=int, default=8091, help="web controls; set 0 to disable")
     p.add_argument("--manual-prepare", action="store_true", help="wait for web Prepare (or keyboard p) before raising arms")
-    p.add_argument("--require-recording", action="store_true", help="refuse to take arm control unless the ACT server records trials")
+    p.add_argument("--require-recording", action="store_true", help="refuse to take arm control unless the selected server records trials")
     args = p.parse_args()
     if not sys.stdin.isatty() and args.web_port == 0:
         p.error("need an attached terminal or web controls for HOLD")
@@ -307,14 +334,14 @@ def main():
         p.error("home pose differs from the A pose used in all 39 training episodes")
     pitch, yaw = map(float, args.head_pose.split(","))
 
-    gate = StopGate()
+    gate = StopGate(args.model)
     image = ImageClient(host=args.camera_host, request_bgr=True)
     config = image.get_cam_config()
     if not config["head_camera"]["binocular"] or not config["left_wrist_camera"]["enable_zmq"]:
-        raise RuntimeError("ACT needs binocular head-left and left wrist camera")
+        raise RuntimeError("Policy needs binocular head-left and left wrist camera")
     hands = HandClient(args.hand_host, 47010)
     gate.hands = hands
-    policy = PolicyClient(args.server, args.timeout_ms)
+    policy = PolicyClient(args.server, args.timeout_ms, args.model)
     sdk = None
     released = False
     thread = None
@@ -323,20 +350,24 @@ def main():
         if args.web_port:
             web = start_web(gate, args.web_host, args.web_port)
         server_info = policy.ping()
-        print("ACT server:", server_info["model"], flush=True)
+        needs_right = "wrist_right" in policy.cameras
+        if needs_right and not config["right_wrist_camera"]["enable_zmq"]:
+            raise RuntimeError("GR00T checkpoint also needs the right wrist camera")
+        print(f"{args.model.upper()} server:", server_info["model"], flush=True)
         if args.require_recording and not server_info.get("record_dir"):
-            raise RuntimeError("ACT server is not recording trials")
+            raise RuntimeError("Selected policy server is not recording trials")
         if server_info.get("record_dir"):
             gate.record_dir = server_info["record_dir"]
-            print("ACT recording to:", server_info["record_dir"], flush=True)
+            print("Policy recording to:", server_info["record_dir"], flush=True)
         for _ in range(20):
             head = image.get_head_frame().bgr
             wrist = image.get_left_wrist_frame().bgr
-            if head is not None and wrist is not None:
+            right = image.get_right_wrist_frame().bgr if needs_right else wrist
+            if head is not None and wrist is not None and right is not None:
                 break
             time.sleep(0.05)
         else:
-            raise RuntimeError("head-left or wrist-left camera not streaming")
+            raise RuntimeError("required policy camera is not streaming")
         ChannelFactoryInitialize(0, networkInterface=args.iface)
         sdk = H2ArmSdk()
         print("H2 standing FSM", sdk.enable(), "arm_sdk enabled", flush=True)
@@ -372,9 +403,35 @@ def main():
             print("Moving to training A prepare pose; SPACE/s/Ctrl-C or web = HOLD", flush=True)
             move_to_prepare(gate, home, args.vmax)
         if not gate.stopped.is_set():
+            if args.model == "gr00t":
+                head = image.get_head_frame().bgr
+                wrist = image.get_left_wrist_frame().bgr
+                right = image.get_right_wrist_frame().bgr if needs_right else None
+                if head is None or wrist is None or (needs_right and right is None):
+                    raise RuntimeError("GR00T camera stale at A pose")
+                measured = gate.arm.get_current_dual_arm_q()
+                grasp_q = hands.tick([0, 0])
+                state = np.concatenate((measured, grasp_q)).astype(float)
+                policy.prime(state, letterbox_jpeg(head[:, :head.shape[1] // 2]),
+                             letterbox_jpeg(wrist), letterbox_jpeg(right) if right is not None else None)
+                deadline = time.monotonic() + 30
+                while not gate.stopped.is_set() and time.monotonic() < deadline:
+                    hands.tick([0, 0])
+                    if time.time() - gate.arm.get_lowstate_time() > 0.2:
+                        raise RuntimeError("arm feedback stale during GR00T priming")
+                    info = policy.ping()
+                    if info.get("error"):
+                        raise RuntimeError(info["error"])
+                    if info.get("primed"):
+                        break
+                    time.sleep(0.1)
+                else:
+                    if not gate.stopped.is_set():
+                        raise RuntimeError("GR00T did not prepare an action chunk within 30 seconds")
+        if not gate.stopped.is_set():
             gate.ready.set()
             gate.phase = "ready"
-            print("READY: arms raised at A pose. Press r or web Start to run ACT; SPACE/s/Ctrl-C or web to HOLD.", flush=True)
+            print(f"READY: arms raised at A pose. Press r or web Start to run {args.model.upper()}; SPACE/s/Ctrl-C or web to HOLD.", flush=True)
         last_q = home.copy()
         reset = True
         run_started = None
@@ -399,26 +456,28 @@ def main():
                     gate.running = True
                     gate.phase = "running"
                     run_started = time.monotonic()
-                    print("ACT running; SPACE/s/Ctrl-C = HOLD", flush=True)
+                    print(f"{args.model.upper()} running; SPACE/s/Ctrl-C = HOLD", flush=True)
                 if args.max_run_seconds > 0 and time.monotonic() - run_started > args.max_run_seconds:
                     raise RuntimeError("policy duration limit reached")
                 if time.monotonic() - hands.last_reply > 0.5 or not hands.enabled or hands.latched_hold:
                     raise RuntimeError("Sharpa hand feedback stale")
                 head = image.get_head_frame().bgr
                 wrist = image.get_left_wrist_frame().bgr
-                if head is None or wrist is None:
-                    raise RuntimeError("head or wrist camera stale")
+                right = image.get_right_wrist_frame().bgr if needs_right else None
+                if head is None or wrist is None or (needs_right and right is None):
+                    raise RuntimeError("required policy camera stale")
                 head_left = head[:, :head.shape[1] // 2]
                 measured = gate.arm.get_current_dual_arm_q()
                 state = np.concatenate((measured, grasp_q)).astype(float)
                 request_at = time.monotonic()
-                action = policy.action(state, letterbox_jpeg(head_left), letterbox_jpeg(wrist), reset=reset)
+                action = policy.action(state, letterbox_jpeg(head_left), letterbox_jpeg(wrist),
+                                       letterbox_jpeg(right) if right is not None else None, reset=reset)
                 if (time.monotonic() - request_at) * 1000 > args.max_action_age_ms:
-                    raise RuntimeError("ACT action arrived too late")
+                    raise RuntimeError("policy action arrived too late")
                 reset = False
                 limits = gate.ik.reduced_robot.model
                 if np.any(action[:14] < limits.lowerPositionLimit - 0.05) or np.any(action[:14] > limits.upperPositionLimit + 0.05):
-                    raise RuntimeError("ACT requested an arm joint outside URDF limits")
+                    raise RuntimeError("policy requested an arm joint outside URDF limits")
                 q = measured + np.clip(action[:14] - measured, -args.max_action_step, args.max_action_step)
                 if np.max(np.abs(last_q - measured)) > args.max_tracking_error:
                     raise RuntimeError("arm tracking error")

@@ -1,4 +1,4 @@
-"""Local H2 operator dashboard for ACT evaluation and raw data collection.
+"""Local H2 operator dashboard for ACT/GR00T evaluation and raw data collection.
 
 The dashboard binds to loopback and talks to PC2 and Thor over SSH. Physical
 conditions are explicitly acknowledged by the on-site operator; software
@@ -29,6 +29,9 @@ from pico_headset import connect_usb_vr, headset_status
 HERE = Path(__file__).resolve().parent
 MODEL = HERE / "runs/coffee_box_act_20261202/best_model"
 RECORD_DIR = HERE / "runs/coffee_box_act_20261202/live_trials"
+MODEL_PORTS = {"act": 47020, "gr00t": 47021}
+SELECTED_MODEL_FILE = Path.home() / ".config/h2_act/selected_model"
+GR00T_HOST = os.environ.get("H2_GR00T_HOST", "parclab@100.68.14.12")
 TEMPERATURE_LOG_DIR = HERE / "runs/h2_temperature_logs"
 TEMPERATURE_INTERVAL_S = 10
 TOKEN_FILE = Path.home() / ".config/h2_act/dashboard_token"
@@ -82,6 +85,23 @@ def port_open(port, host="127.0.0.1"):
             return True
     except OSError:
         return False
+
+
+def policy_ping(port, expected):
+    """A TCP listener is not enough: require a matching policy protocol reply."""
+    if not port_open(port):
+        return None
+    try:
+        result = subprocess.run([str(HERE / ".venv/bin/python"), str(HERE / "policy_probe.py"),
+                                 "--port", str(port)], capture_output=True, text=True, timeout=2)
+        if result.returncode:
+            return None
+        info = json.loads(result.stdout)
+        if not info.get("ok") or info.get("model_type", "act") != expected or not info.get("record_dir"):
+            return None
+        return info
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
 
 
 def pc2_usb():
@@ -169,6 +189,11 @@ class Dashboard:
         self.temperature_latest = None
         self.temperature_error = "Waiting for first H2 temperature sample"
         self.temperature_attempt_at = None
+        try:
+            selected = SELECTED_MODEL_FILE.read_text().strip()
+        except OSError:
+            selected = "act"
+        self.selected_model = selected if selected in MODEL_PORTS else "act"
 
     def temperature_log_path(self):
         return TEMPERATURE_LOG_DIR / (datetime.now().strftime("%Y-%m-%d") + ".jsonl")
@@ -346,9 +371,15 @@ class Dashboard:
         return collector
 
     def _probe(self):
+        with self.lock:
+            selected_model = self.selected_model
+        port = MODEL_PORTS[selected_model]
+        server_info = policy_ping(port, selected_model)
         result = {"pc2": False, "thor": False, "fsm": None, "thor_initialized": False,
-                  "camera": False, "hands": False, "inference": port_open(47020),
-                  "tunnel": False, "runner": None, "record_dir": str(RECORD_DIR),
+                  "camera": False, "hands": False, "inference": bool(server_info),
+                  "selected_model": selected_model, "inference_info": server_info,
+                  "tunnel": False, "runner": None,
+                  "record_dir": server_info.get("record_dir") if server_info else None,
                   "usb_present": False, "usb_mounted": False, "usb_device": None,
                   "usb_label": None, "usb_filesystem": None, "usb_size": None,
                   "usb_mountpoint": None, "usb_error": None,
@@ -400,7 +431,7 @@ class Dashboard:
             result["camera"] = flags.get("CAM") == "0"
             result["hands"] = flags.get("HAND") == "0"
         if result["pc2"]:
-            tunnel = remote(PC2, "python3 -c 'import socket; s=socket.socket(); s.settimeout(.3); print(int(s.connect_ex((\"127.0.0.1\",47020))==0))'", timeout=6)
+            tunnel = remote(PC2, "python3 -c 'import socket; s=socket.socket(); s.settimeout(.3); print(int(s.connect_ex((\"127.0.0.1\"," + str(port) + "))==0))'", timeout=6)
             result["tunnel"] = tunnel.returncode == 0 and tunnel.stdout.strip() == "1"
         if port_open(8091):
             try:
@@ -474,8 +505,21 @@ class Dashboard:
         return f"{kind.capitalize()} service launch requested"
 
     def _start_inference(self):
-        if port_open(47020):
-            return "Inference server is already listening"
+        model = self.selected_model
+        port = MODEL_PORTS[model]
+        if policy_ping(port, model):
+            return model.upper() + " inference is ready and recording"
+        if model == "gr00t":
+            if port_open(port):
+                raise RuntimeError("Port 47021 is open, but no matching GR00T checkpoint server is responding. Check the GB300 process and SSH tunnel")
+            log = open("/tmp/h2_gr00t_tunnel_dashboard.log", "ab", buffering=0)
+            subprocess.Popen(["ssh", "-N", "-L", "127.0.0.1:47021:127.0.0.1:47021",
+                              "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes",
+                              "-o", "ServerAliveInterval=3", "-o", "ServerAliveCountMax=3",
+                              GR00T_HOST], stdin=subprocess.DEVNULL, stdout=log,
+                             stderr=subprocess.STDOUT, start_new_session=True)
+            log.close()
+            return "GB300 tunnel requested. Start serve_gr00t_policy.py with the trained checkpoint on GB300; Recheck status after it responds"
         existing = subprocess.run(["pgrep", "-f", "serve_act_policy.py --bind tcp://127.0.0.1:47020"],
                                   text=True, capture_output=True, timeout=2)
         if existing.returncode == 0:
@@ -523,13 +567,17 @@ class Dashboard:
         return "Hand service restarted; both motors passed the disabled-state startup check"
 
     def _start_tunnels(self):
+        model = self.selected_model
+        port = MODEL_PORTS[model]
+        if not policy_ping(port, model):
+            raise RuntimeError(model.upper() + " inference is not responding with a matching recorded policy")
         paths = []
         if not port_open(8091):
             paths.append(["-L", "127.0.0.1:8091:127.0.0.1:8091"])
         # A local listener alone does not prove that the reverse tunnel exists.
-        reverse = remote(PC2, "python3 -c 'import socket; s=socket.socket(); s.settimeout(.3); print(int(s.connect_ex((\"127.0.0.1\",47020))==0))'", timeout=6)
+        reverse = remote(PC2, "python3 -c 'import socket; s=socket.socket(); s.settimeout(.3); print(int(s.connect_ex((\"127.0.0.1\"," + str(port) + "))==0))'", timeout=6)
         if reverse.returncode != 0 or reverse.stdout.strip() != "1":
-            paths.append(["-R", "47020:127.0.0.1:47020"])
+            paths.append(["-R", f"{port}:127.0.0.1:{port}"])
         for path in paths:
             log = open("/tmp/h2_act_tunnel_dashboard.log", "ab", buffering=0)
             subprocess.Popen(["ssh", "-N", "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes",
@@ -550,6 +598,8 @@ class Dashboard:
             raise RuntimeError("Park the HOLD runner and reset the hand service before reconnecting")
         if state.get("runner"):
             return "PC2 runner is already active"
+        model = self.selected_model
+        port = MODEL_PORTS[model]
         existing = remote(PC2, "pgrep -f '^python -u h2_real/run_act_policy.py'", timeout=6)
         if existing.returncode == 0:
             return "PC2 runner is already starting; check its status"
@@ -558,7 +608,7 @@ class Dashboard:
             raise RuntimeError("Need FSM 4 and active " + ", ".join(missing or ["services"]))
         cmd = ("source ~/anaconda3/etc/profile.d/conda.sh && conda activate h2tele && "
                "cd ~/h2_teleop/xr_teleoperate/teleop && "
-               "setsid -f python -u h2_real/run_act_policy.py --server tcp://127.0.0.1:47020 "
+               f"setsid -f python -u h2_real/run_act_policy.py --model {model} --server tcp://127.0.0.1:{port} "
                "--manual-prepare --require-recording --max-run-seconds 0 "
                "> /tmp/h2_act_web_runner_dashboard.log 2>&1 < /dev/null")
         result = remote(PC2, "bash -lc " + shlex.quote(cmd), timeout=12)
@@ -828,6 +878,21 @@ class Dashboard:
 
     def action(self, name, checks, settings=None):
         settings = settings or {}
+        if name == "select_model":
+            requested = settings.get("model")
+            if requested not in MODEL_PORTS:
+                raise RuntimeError("Choose ACT or GR00T")
+            state = self.status(fresh=True)
+            process = remote(PC2, "pgrep -f '^python -u h2_real/run_act_policy.py'", timeout=6)
+            with self.lock:
+                if self.busy or state.get("runner") or state.get("collector") or process.returncode == 0:
+                    raise RuntimeError("Park and release the active controller before changing models")
+                SELECTED_MODEL_FILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                SELECTED_MODEL_FILE.write_text(requested + "\n")
+                SELECTED_MODEL_FILE.chmod(0o600)
+                self.selected_model = requested
+                self.cached_at = 0.0
+            return {"message": requested.upper() + " selected. Connect its inference server before connecting the runner"}
         if name in ("prepare", "start", "hold", "park"):
             with self.lock:
                 recovering = bool(self.busy and self.busy.startswith("Return to A"))

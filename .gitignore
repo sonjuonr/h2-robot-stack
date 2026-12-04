@@ -49,16 +49,10 @@ home_pose.json
 .DS_Store
 .idea/
 .vscode/
-*** Add File: /home/quanlong/Desktop/robot_cam_shots/h2_robot_stack_github/start_dashboard.sh
-#!/usr/bin/env bash
-set -euo pipefail
-ROOT=$(cd "$(dirname "$0")" && pwd)
-cd "$ROOT/h2_train"
-if [[ ! -x .venv/bin/python ]]; then
-  echo "Install dashboard dependencies first: cd h2_train && uv sync" >&2
-  exit 1
-fi
-exec .venv/bin/python -u act_dashboard.py "$@"
+
+# NVIDIA checkout and local GR00T training data stay off this source repository
+h2_train/gr00t_prep/vendor/
+h2_train/gr00t_prep/coffee_box_*/
 
 # Static tactile visualization maps (not recorded episodes)
 !h2_train/visualization/assets/tactileSensor_map_*.npy

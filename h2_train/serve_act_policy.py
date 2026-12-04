@@ -93,7 +93,7 @@ def main():
             seq = None
             try:
                 if len(parts) == 1 and json.loads(parts[0]).get("ping"):
-                    sock.send_json({"ok": True, "model": str(args.model),
+                    sock.send_json({"ok": True, "model_type": "act", "model": str(args.model),
                                     "record_dir": str(args.record_dir) if recorder else None})
                     continue
                 if len(parts) != 3:

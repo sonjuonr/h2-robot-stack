@@ -1,4 +1,4 @@
-"""Local web controls for the H2 ACT runner. Reach through an SSH tunnel only."""
+"""Local web controls for the H2 policy runner. Reach through an SSH tunnel only."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hmac
@@ -29,9 +29,9 @@ def get_token():
 
 
 PAGE = """<!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>H2 ACT 控制</title>
+<title>H2 Policy Controls</title>
 <style>
   :root { font-family: system-ui, sans-serif; color-scheme: dark; }
   body { margin: 0; background: #111827; color: #f3f4f6; }
@@ -49,21 +49,21 @@ PAGE = """<!doctype html>
   p { line-height: 1.5; color: #d1d5db; }
 </style>
 <main>
-  <h1>H2 ACT 控制</h1>
-  <div id="state">正在连接…<div id="detail"></div></div>
-  <button id="prepare" disabled>慢速抬臂到 A 准备姿态</button>
-  <button id="start" disabled>开始策略并录制（r）</button>
-  <button id="hold" disabled>暂停并保持当前位置（空格 / s）</button>
-  <button id="park" disabled>慢速放下双臂并结束（x）</button>
+  <h1>H2 Policy Controls</h1>
+  <div id="state">Connecting…<div id="detail"></div></div>
+  <button id="prepare" disabled>Move arms slowly to A pose (p)</button>
+  <button id="start" disabled>Start policy and record (r)</button>
+  <button id="hold" disabled>HOLD arms and hands (Space / s)</button>
+  <button id="park" disabled>Park arms and release control (x)</button>
   <div id="message" role="status"></div>
-  <p>暂停会锁存 HOLD；不会自动恢复。要再次运行，需重新进入准备姿态。现场人员须继续掌握实体急停。</p>
+  <p>HOLD is latched and does not resume automatically. Park and reconnect to return to A pose. An on-site operator must keep the physical E-stop ready.</p>
 </main>
 <script>
 const token = new URLSearchParams(location.search).get('t') || '';
-const labels = {waiting_fsm:'等待机器人进入站立模式', initializing:'初始化中',
-                waiting_prepare:'双臂在两侧，等待准备',
-                preparing:'正在进入 A 姿态', ready:'A 姿态就绪',
-                running:'策略运行中', hold:'HOLD：保持当前位置', parking:'正在慢速放下双臂'};
+const labels = {waiting_fsm:'Waiting for standing mode', initializing:'Initializing',
+                waiting_prepare:'Arms at sides · Ready to prepare',
+                preparing:'Moving to A pose', ready:'A pose ready',
+                running:'Policy running', hold:'HOLD · Holding position', parking:'Parking arms'};
 const state = document.getElementById('state');
 const detail = document.getElementById('detail');
 const message = document.getElementById('message');
@@ -79,26 +79,26 @@ async function poll() {
   try {
     last = await request('/api/status');
     state.firstChild.textContent = labels[last.phase] || last.phase;
-    detail.textContent = last.hold_reason ? `原因：${last.hold_reason}` :
-                         (last.record_dir ? '推理端已启用轨迹录制' : '连接正常');
+    detail.textContent = `${(last.model||'act').toUpperCase()} · `+(last.hold_reason ? `Reason: ${last.hold_reason}` :
+                         (last.record_dir ? 'Trial recording enabled' : 'Connected'));
     buttons[0].disabled = last.phase !== 'waiting_prepare';
     buttons[1].disabled = last.phase !== 'ready';
     buttons[2].disabled = !['initializing','waiting_prepare','preparing','ready','running'].includes(last.phase);
     buttons[3].disabled = last.phase !== 'hold';
   } catch (error) {
-    state.firstChild.textContent = '控制页连接断开';
-    detail.textContent = '请现场确认机器人状态；必要时使用实体急停。';
+    state.firstChild.textContent = 'Control page disconnected';
+    detail.textContent = 'Check the robot on-site; use the physical E-stop if needed.';
     buttons.forEach(b => b.disabled = true);
   }
 }
 async function act(name) {
   message.textContent = '';
-  if (name === 'park' && !confirm('双臂将沿侧边路径放下，并交还臂控制。确定继续？')) return;
+  if (name === 'park' && !confirm('Arms will move slowly to the side pose and release arm control. Continue?')) return;
   try {
     await request(`/api/${name}`, 'POST');
-    if (name === 'park') message.textContent = '已发出放下指令；请现场观察双臂直到停止。';
+    if (name === 'park') message.textContent = 'Park requested; watch both arms on-site until they stop.';
     await poll();
-  } catch (error) { message.textContent = `操作失败：${error.message}`; }
+  } catch (error) { message.textContent = `Action failed: ${error.message}`; }
 }
 buttons.forEach(b => b.addEventListener('click', () => act(b.id)));
 poll(); setInterval(poll, 500);
@@ -145,20 +145,20 @@ def start_web(gate, host="127.0.0.1", port=8091):
             path = urlsplit(self.path).path
             if path == "/api/prepare":
                 if not gate.request_prepare():
-                    return self.reply(409, {"error": "当前不能进入 A 姿态"})
+                    return self.reply(409, {"error": "Cannot move to A pose in the current state"})
             elif path == "/api/start":
                 if not gate.request_start():
-                    return self.reply(409, {"error": "A 姿态尚未就绪，或已锁存停止"})
+                    return self.reply(409, {"error": "A pose is not ready or HOLD is latched"})
             elif path == "/api/hold":
                 gate.latch("web button")
             elif path == "/api/park":
                 if not gate.request_park():
-                    return self.reply(409, {"error": "请先暂停并锁存 HOLD"})
+                    return self.reply(409, {"error": "Latch HOLD before parking"})
             else:
                 return self.reply(404, {"error": "not found"})
             self.reply(200, gate.status())
 
     server = ThreadingHTTPServer((host, port), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    print(f"ACT web controls: http://{host}:{server.server_port}/ (token in {TOKEN_FILE})", flush=True)
+    print(f"Policy web controls: http://{host}:{server.server_port}/ (token in {TOKEN_FILE})", flush=True)
     return server
