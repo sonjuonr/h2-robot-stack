@@ -1,0 +1,64 @@
+# Local environments and credentials
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+home_pose.json
+
+# Raw/converted datasets, episodes and training artifacts
+**/datasets/
+**/dataset/
+**/data/
+**/h2_data/
+**/episode_*/
+**/runs/
+**/hf_release/
+**/withdrawn_act_subset/
+**/checkpoints/
+**/best_model/
+**/logs/
+*.log
+*.jsonl
+*.parquet
+*.npz
+*.npy
+*.pt
+*.pth
+*.safetensors
+*.ckpt
+*.pkl
+*.mp4
+*.webm
+*.mov
+*.avi
+*.jpg
+*.jpeg
+*.png
+*.zip
+*.tar
+*.tar.gz
+
+# OS/editor leftovers
+.DS_Store
+.idea/
+.vscode/
+*** Add File: /home/quanlong/Desktop/robot_cam_shots/h2_robot_stack_github/start_dashboard.sh
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")" && pwd)
+cd "$ROOT/h2_train"
+if [[ ! -x .venv/bin/python ]]; then
+  echo "Install dashboard dependencies first: cd h2_train && uv sync" >&2
+  exit 1
+fi
+exec .venv/bin/python -u act_dashboard.py "$@"
+
+# Static tactile visualization maps (not recorded episodes)
+!h2_train/visualization/assets/tactileSensor_map_*.npy

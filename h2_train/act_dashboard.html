@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>H2 · Operator Console</title>
+<style>
+  :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif;
+          --bg:#090e18; --card:#111a29; --edge:#263449; --muted:#91a1b7; --text:#edf4ff;
+          --green:#37d49b; --blue:#66a8ff; --amber:#ffc76a; --red:#ff6673; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:radial-gradient(circle at 85% -15%,#1d3556 0,transparent 35%),var(--bg); color:var(--text); }
+  main { max-width:1120px; margin:auto; padding:28px 20px 120px; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:20px; padding-bottom:24px; border-bottom:1px solid var(--edge); }
+  h1 { font-size:clamp(1.8rem,3vw,2.6rem); line-height:1.1; letter-spacing:-.035em; margin:4px 0 10px; }
+  .eyebrow { text-transform:uppercase; letter-spacing:.17em; color:var(--blue); font-size:.75rem; font-weight:800; }
+  .sub { color:var(--muted); max-width:700px; line-height:1.5; margin:0; }
+  .live { display:flex; align-items:center; gap:8px; white-space:nowrap; font-weight:700; color:var(--muted); padding:9px 13px;
+          border:1px solid var(--edge); border-radius:999px; background:#101b2a; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--amber); box-shadow:0 0 12px var(--amber); }
+  .live.ok .dot { background:var(--green); box-shadow:0 0 12px var(--green); }
+  .live.bad .dot { background:var(--red); box-shadow:0 0 12px var(--red); }
+  .telemetry { margin:18px 0 8px; padding:17px 19px; border:1px solid var(--edge); border-radius:16px;
+               background:linear-gradient(130deg,#14243a,#101929); }
+  .telemetry-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .telemetry h2 { margin:0; font-size:1rem; }
+  .telemetry-status { color:var(--muted); font-size:.84rem; font-weight:700; }
+  .telemetry-status.bad { color:var(--red); } .telemetry-status.good { color:var(--green); }
+  .temp-summary { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:14px 0 8px; }
+  .temp-summary div { border:1px solid var(--edge); border-radius:10px; background:#0b1626; padding:10px 12px; }
+  .temp-summary small { display:block; color:var(--muted); font-size:.74rem; }
+  .temp-summary strong { display:block; margin-top:3px; font-size:1.15rem; }
+  .temp-detail { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:12px; }
+  .temp-detail details { border:1px solid var(--edge); border-radius:10px; padding:8px 11px; background:#0b1626; }
+  .temp-detail summary { cursor:pointer; font-size:.82rem; font-weight:800; }
+  .temp-row { display:grid; grid-template-columns:1fr auto auto auto; gap:10px; padding:6px 0;
+              border-top:1px solid #233249; font-size:.77rem; font-variant-numeric:tabular-nums; }
+  .temp-row:first-of-type { margin-top:8px; }
+  .temp-row.fault { color:var(--red); }
+  .temp-row .joint { color:var(--muted); }
+  .temp-meta { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;
+               margin-top:10px; color:var(--muted); font-size:.76rem; overflow-wrap:anywhere; }
+  .temp-meta button { min-height:32px; padding:5px 9px; font-size:.76rem; }
+  .overview { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:22px 0 26px; }
+  .metric { border:1px solid var(--edge); background:#101929; border-radius:15px; padding:15px 18px; min-height:78px; }
+  .metric small { display:block; color:var(--muted); font-size:.72rem; text-transform:uppercase; letter-spacing:.11em; font-weight:800; }
+  .metric strong { display:block; margin-top:8px; font-size:1.05rem; overflow-wrap:anywhere; }
+  .metric strong.good { color:var(--green); } .metric strong.warn { color:var(--amber); }
+  .timeline { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin:0 0 25px; }
+  .milestone { padding:9px 10px; border-radius:9px; background:#18243a; color:var(--muted); font-size:.78rem; font-weight:800; text-align:center; }
+  .milestone.done { background:#123a35; color:#91f2cf; } .milestone.current { background:#1b3a62; color:#b5d6ff; }
+  .layout { display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start; }
+  .card { border:1px solid var(--edge); background:linear-gradient(160deg,#111d2e,#0e1725); border-radius:18px; padding:20px;
+          box-shadow:0 12px 35px #0002; min-height:215px; }
+  .card.wide { grid-column:1/-1; }
+  .cardhead { display:flex; gap:13px; align-items:flex-start; margin-bottom:13px; }
+  .num { flex:0 0 29px; width:29px; height:29px; border-radius:50%; display:grid; place-items:center; background:#24436a;
+         color:#c4e0ff; font-size:.82rem; font-weight:900; }
+  h2 { font-size:1.12rem; margin:1px 0 4px; letter-spacing:-.01em; }
+  .desc { color:var(--muted); margin:0; line-height:1.48; font-size:.89rem; }
+  .state { display:inline-flex; align-items:center; gap:6px; font-size:.77rem; font-weight:800; padding:5px 9px; border-radius:99px;
+           background:#293344; color:#cbd5e1; margin:0 0 13px; }
+  .state.good { background:#15423b; color:#8cf3cb; } .state.warn { background:#493720; color:#ffd08a; }
+  .checks { display:grid; gap:8px; margin:12px 0; }
+  label.check { display:flex; align-items:flex-start; gap:10px; color:#d2dfed; line-height:1.35; font-size:.88rem; cursor:pointer; }
+  input[type=checkbox] { margin:2px 0 0; accent-color:#68abff; width:18px; height:18px; flex:none; }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:15px; }
+  button { border:1px solid #426799; background:#24466f; color:#f1f7ff; padding:11px 14px; min-height:42px; border-radius:9px;
+           font:inherit; font-size:.87rem; font-weight:800; cursor:pointer; }
+  button:hover:not(:disabled) { filter:brightness(1.18); } button:disabled { opacity:.4; cursor:not-allowed; }
+  button.secondary { background:#1c293b; border-color:#34465e; }
+  button.green { background:#176b54; border-color:#2a9d78; } button.amber { background:#6b4c1e; border-color:#a1742b; }
+  button.red { background:#a62131; border-color:#f05a68; } button.big { min-height:60px; font-size:1.06rem; padding:15px 22px; }
+  code { background:#08111f; padding:3px 6px; border-radius:5px; font-size:.82rem; overflow-wrap:anywhere; }
+  .command { display:flex; align-items:center; gap:9px; padding:11px; border:1px solid #34445c; background:#08111f;
+             border-radius:10px; margin-top:12px; }
+  .command code { flex:1; line-height:1.5; } .command button { flex:none; }
+  .note { color:var(--muted); font-size:.8rem; line-height:1.45; margin:11px 0 0; }
+  .operations { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .operations button { width:100%; }
+  .operations .full { grid-column:1/-1; }
+  .control-feedback { margin:12px 0; padding:11px 13px; border:1px solid #3c5777; border-radius:10px;
+                      background:#14253b; color:#d8eaff; line-height:1.4; font-size:.9rem; font-weight:700; }
+  .fields { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin:13px 0; }
+  .fields label { display:grid; gap:5px; color:var(--muted); font-size:.79rem; font-weight:750; }
+  .fields input { width:100%; border:1px solid #3b506d; background:#0b1524; color:var(--text);
+                  border-radius:8px; padding:11px; font:inherit; font-size:.9rem; }
+  .fields .widefield { grid-column:1/-1; }
+  .collectstats { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin:12px 0; }
+  .collectstats div { border:1px solid var(--edge); border-radius:9px; padding:9px; background:#0a1422; }
+  .collectstats small { display:block; color:var(--muted); } .collectstats strong { font-size:1.05rem; }
+  .mode-tabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:0 0 17px; }
+  .mode-tabs button { text-align:left; font-size:1rem; min-height:60px; border-radius:12px; background:#152237; }
+  .mode-tabs button[aria-selected="true"] { border-color:var(--blue); background:#214772; box-shadow:inset 0 -3px var(--blue); }
+  .setup { border:1px solid var(--edge); border-radius:16px; padding:0 14px 14px; margin-bottom:22px; background:#0c1523; }
+  .setup summary { cursor:pointer; padding:17px 4px; font-weight:850; }
+  .setup summary span { color:var(--muted); font-weight:600; font-size:.82rem; margin-left:8px; }
+  .workspace[hidden] { display:none; }
+  .workspace > .timeline { margin-top:4px; }
+  .data-timeline { grid-template-columns:repeat(4,1fr); }
+  body[data-mode="data"]:not([data-act-active="true"]) .fixed { display:none; }
+  body[data-mode="data"]:not([data-act-active="true"]) main { padding-bottom:42px; }
+  #message { border:1px solid var(--edge); background:#101929; border-radius:12px; padding:12px 15px; margin:18px 0 0;
+             color:#dbe8f6; line-height:1.4; min-height:48px; }
+  #message.error { border-color:#a23b48; color:#ffadb5; }
+  .fixed { position:fixed; bottom:0; left:0; right:0; background:#08101bea; border-top:1px solid var(--edge); backdrop-filter:blur(15px); }
+  .fixed .inner { max-width:1120px; margin:auto; display:flex; align-items:center; gap:15px; padding:10px 20px; }
+  .fixed button { flex:0 0 240px; }
+  .fixed span { color:var(--muted); font-size:.8rem; line-height:1.35; }
+  @media(max-width:780px) { header{display:block} .live{margin-top:15px;width:max-content} .overview{grid-template-columns:1fr 1fr}
+    .layout{grid-template-columns:1fr} .card.wide{grid-column:auto} .timeline{grid-template-columns:repeat(3,1fr)}
+    .data-timeline{grid-template-columns:repeat(2,1fr)}
+    .fields{grid-template-columns:1fr} .collectstats{grid-template-columns:1fr 1fr}
+    .fixed button{flex:0 0 145px} main{padding-bottom:140px}
+    .temp-summary{grid-template-columns:1fr} .temp-detail{grid-template-columns:1fr} }
+</style>
+<main>
+  <header>
+    <div><div class="eyebrow">H2 · Operator console</div><h1>H2 control and data</h1>
+      <p class="sub">Choose a workflow below. Both use the same H2 hardware preparation; ACT evaluation and raw demonstration collection have separate controls and storage.</p></div>
+    <div id="connection" class="live"><span class="dot"></span><span>Checking systems…</span></div>
+  </header>
+  <section class="telemetry" aria-label="H2 motor temperature log">
+    <div class="telemetry-head"><h2>H2 motor temperatures · live log</h2>
+      <span id="temperature-status" class="telemetry-status">Waiting for PC2 telemetry…</span></div>
+    <div class="temp-summary">
+      <div><small>All motors · highest case / winding</small><strong id="temperature-all">—</strong></div>
+      <div><small>Left arm · highest case / winding</small><strong id="temperature-left">—</strong></div>
+      <div><small>Right arm · highest case / winding</small><strong id="temperature-right">—</strong></div>
+    </div>
+    <div class="temp-detail">
+      <details><summary>Left arm · motors 15–21</summary><div id="temperature-left-detail">No reading yet.</div></details>
+      <details><summary>Right arm · motors 22–28</summary><div id="temperature-right-detail">No reading yet.</div></details>
+    </div>
+    <div class="temp-meta"><span id="temperature-log-path">Read only · samples and connection failures are saved on this computer.</span>
+      <button id="download-temperature-log" class="secondary" type="button">Download today's log</button></div>
+    <p class="note">Each motor lists case °C, winding °C, and voltage V. A stale or unavailable reading is never treated as safe. Physical E-stop remains with the on-site operator.</p>
+  </section>
+  <section class="overview" aria-label="Live summary">
+    <div class="metric"><small>H2 mode</small><strong id="fsm">Checking…</strong></div>
+    <div class="metric"><small>Arm controller</small><strong id="runner">Checking…</strong></div>
+    <div class="metric"><small>Vision & hands</small><strong id="sensors">Checking…</strong></div>
+    <div class="metric"><small id="recording-label">ACT trial</small><strong id="recording">Checking…</strong></div>
+  </section>
+  <nav class="mode-tabs" role="tablist" aria-label="Operator workflow">
+    <button id="tab-act" type="button" role="tab" aria-selected="true" aria-controls="act-workspace">ACT Evaluation</button>
+    <button id="tab-data" type="button" role="tab" aria-selected="false" aria-controls="data-workspace">Data Collection</button>
+  </nav>
+  <details id="shared-setup" class="setup" open>
+    <summary>Shared H2 preparation <span id="setup-summary">Checking hardware…</span></summary>
+    <div class="layout">
+    <section class="card" aria-labelledby="power-title">
+      <div class="cardhead"><span class="num">1</span><div><h2 id="power-title">Power on and suspend H2</h2>
+        <p class="desc">Power on H2, PC2, and Thor. Raise H2 until both feet are fully clear of the floor before changing from FSM 0.</p></div></div>
+      <div class="state" id="power-state">Checking connection</div>
+      <div class="checks">
+        <label class="check"><input type="checkbox" id="feet_clear">Both feet are off the floor</label>
+        <label class="check"><input type="checkbox" id="rope_loaded">Safety rope is attached and bearing the load</label>
+        <label class="check"><input type="checkbox" id="estop">An on-site person holds the physical E-stop</label>
+      </div>
+      <div class="actions"><button id="damp" data-action="enter_damp" disabled>Enter Damp (FSM 1)</button><button class="secondary" id="refresh">Recheck status</button></div>
+    </section>
+    <section class="card" aria-labelledby="stand-title">
+      <div class="cardhead"><span class="num">2</span><div><h2 id="stand-title">Stand up, then place feet</h2>
+        <p class="desc">While H2 is still suspended, enter StandUp. After FSM 4 is verified, slowly lower both feet onto the floor.</p></div></div>
+      <div class="state" id="stand-state">Waiting for Damp</div>
+      <div class="actions"><button id="standup" data-action="enter_standup" disabled>Enter StandUp (FSM 4)</button></div>
+      <div class="checks">
+        <label class="check"><input type="checkbox" id="feet_planted">Both feet are firmly planted and H2 is stable</label>
+        <label class="check"><input type="checkbox" id="rope_slack">Safety rope remains attached with slight slack</label>
+        <label class="check"><input type="checkbox" id="estop_ground">The physical E-stop remains staffed</label>
+      </div>
+      <div class="actions"><button id="grounded" class="green" data-action="confirm_grounded" disabled>Confirm grounded</button></div>
+    </section>
+    <section class="card" aria-labelledby="thor-title">
+      <div class="cardhead"><span class="num">3</span><div><h2 id="thor-title">Initialize Thor hardware</h2>
+        <p class="desc">Camera drivers and network aliases may need initialization after Thor reboots. Enter the sudo password in your own terminal.</p></div></div>
+      <div class="state" id="thor-state">Checking Thor</div>
+      <div class="command"><code id="thor-command">ssh -tt unitree@10.1.100.213 'bash ~/h2_teleop/init_act_thor.sh'</code><button class="secondary" id="copy-command">Copy</button></div>
+      <p class="note">When the terminal prints <code>THOR_SUDO_OK</code>, use Recheck status. No password is collected by this page.</p>
+    </section>
+    <section class="card" aria-labelledby="sensor-title">
+      <div class="cardhead"><span class="num">4</span><div><h2 id="sensor-title">Start vision and hand services</h2>
+        <p class="desc">The camera service streams head and wrist images. The hand service waits for commands and checks that motors are initially disabled.</p></div></div>
+      <div class="state" id="sensor-state">Waiting for Thor</div>
+      <div class="actions"><button id="camera" data-action="start_camera" disabled>Start cameras</button><button id="hands" data-action="start_hands" disabled>Start hand service</button></div>
+      <div class="checks"><label class="check"><input type="checkbox" id="hands_clear">Hands are clear of objects before resetting them</label></div>
+      <div class="actions"><button id="reset-hands" class="secondary" data-action="reset_hands" disabled>Reset hand service after Park</button></div>
+    </section>
+    <section class="card" aria-labelledby="usb-title">
+      <div class="cardhead"><span class="num">5</span><div><h2 id="usb-title">Mount the PC2 USB drive</h2>
+        <p class="desc">Mount the thinkplus drive on PC2 for raw demonstration episodes and optional trial exports.</p></div></div>
+      <div class="state" id="usb-state">Checking USB drive</div>
+      <p class="note" id="usb-detail">Checking device and mountpoint…</p>
+      <div class="actions"><button id="mount-usb" data-action="mount_usb" disabled>Mount USB on PC2</button></div>
+      <p class="note">If PC2 requires sudo authorization, run this command in your parklab terminal. Enter the password there, then use Recheck status above.</p>
+      <div class="command"><code id="usb-command">Checking PC2 device…</code><button class="secondary" id="copy-usb-command">Copy</button></div>
+      <p class="note">Raw demonstrations are saved on this drive. ACT trial logs use the parklab SSD.</p>
+    </section>
+    </div>
+  </details>
+  <section id="act-workspace" class="workspace" role="tabpanel" aria-labelledby="tab-act">
+  <div class="timeline" aria-label="Workflow progress">
+    <div class="milestone" id="m-power">1 · Power & lift</div><div class="milestone" id="m-stand">2 · Stand</div>
+    <div class="milestone" id="m-sensors">3 · Sensors</div><div class="milestone" id="m-compute">4 · Compute</div>
+    <div class="milestone" id="m-trial">5 · Trial</div>
+  </div>
+    <div class="layout">
+    <section class="card" aria-labelledby="compute-title">
+      <div class="cardhead"><span class="num">1</span><div><h2 id="compute-title">Start ACT inference and connect PC2</h2>
+        <p class="desc">Load the trained ACT model on the GPU, enable local trial recording, and connect the SSH tunnels.</p></div></div>
+      <div class="state" id="compute-state">Checking compute</div>
+      <div class="actions"><button id="inference" data-action="start_inference" disabled>Start ACT inference</button>
+        <button id="tunnels" data-action="connect_tunnels" disabled>Connect tunnels</button></div>
+      <p class="note">Live trial files are recorded on the parklab SSD.</p>
+    </section>
+    <section class="card" aria-labelledby="runner-title">
+      <div class="cardhead"><span class="num">2</span><div><h2 id="runner-title">Connect ACT arm control</h2>
+        <p class="desc">Start the PC2 runner only after FSM 4, grounded confirmation, cameras, hands, inference, and tunnels are ready. It holds the arms at the sides.</p></div></div>
+      <div class="state" id="runner-state">Waiting for prerequisites</div>
+      <div class="actions"><button id="connect-runner" class="green" data-action="start_runner" disabled>Connect runner</button></div>
+      <p class="note">After HOLD, use Return to A or Park below. Return to A performs the Park, hand reset, runner reconnect, and A pose steps for you.</p>
+    </section>
+    <section class="card wide" aria-labelledby="trial-title">
+      <div class="cardhead"><span class="num">3</span><div><h2 id="trial-title">Prepare and run the ACT trial</h2>
+        <p class="desc">Move slowly to the trained A pose. Check the scene and the robot's range of motion on-site. Start is enabled only when A is ready.</p></div></div>
+      <div class="state" id="trial-state">Waiting for runner</div>
+      <div class="operations">
+        <button id="prepare" data-action="prepare" disabled>Move arms to A pose</button>
+        <button id="start" class="green" data-action="start" disabled>Start policy + record</button>
+        <button id="hold" class="red big" disabled>HOLD · Freeze arms and hands</button>
+        <button id="return-a" class="big" data-action="return_a" disabled>Return to A pose</button>
+        <button id="park" class="amber big" data-action="park" disabled>Park arms and release control</button>
+      </div>
+      <div class="control-feedback" id="control-feedback" role="status">Waiting for runner status…</div>
+      <div class="checks" aria-label="Checks before movement after HOLD">
+        <label class="check"><input type="checkbox" id="recovery_grounded">Both feet are stable on the floor; safety rope remains attached</label>
+        <label class="check"><input type="checkbox" id="recovery_arms">The chosen arm path is clear (side pose for Park; side pose then A for Return)</label>
+        <label class="check"><input type="checkbox" id="recovery_hands">Hands are empty, or any held object is supported</label>
+        <label class="check"><input type="checkbox" id="recovery_estop">An on-site person holds the physical E-stop</label>
+        <label class="check"><input type="checkbox" id="recovery_parked">If the runner is disconnected: both arms are already at the side pose</label>
+      </div>
+      <p class="note">After HOLD, choose Return to A or Park. Return to A parks first when needed, resets the hand service, reconnects the runner, and moves slowly to A. It never starts policy inference. Park sends its command with one click after the checks above.</p>
+      <p class="note" id="record-path"></p>
+    </section>
+    </div>
+  </section>
+  <section id="data-workspace" class="workspace" role="tabpanel" aria-labelledby="tab-data" hidden>
+  <div class="timeline data-timeline" aria-label="Collection workflow progress">
+    <div class="milestone" id="m-data-hardware">1 · H2 &amp; sensors</div><div class="milestone" id="m-data-storage">2 · Storage &amp; PICO</div>
+    <div class="milestone" id="m-data-collector">3 · Collector</div><div class="milestone" id="m-data-episode">4 · Episode</div>
+  </div>
+    <div class="layout">
+    <section class="card wide" id="collection" aria-labelledby="collection-title">
+      <div class="cardhead"><span class="num">1</span><div><h2 id="collection-title">Collect raw demonstrations</h2>
+        <p class="desc">PICO teleoperation records images, robot state, actions, and tactile data as raw episodes on the PC2 USB drive. These files can be converted for different models later.</p></div></div>
+      <div class="state" id="collection-state">Checking collector</div>
+      <p class="note" id="collect-prereqs">Checking PICO tunnel, disk, hands, and arm controller…</p>
+      <div class="control-feedback" id="collection-feedback" role="status">No collection session connected.</div>
+      <div class="collectstats" aria-label="Collection status">
+        <div><small>Current episode</small><strong id="collect-episode">—</strong></div>
+        <div><small>Verified success files</small><strong id="collect-success">—</strong></div>
+        <div><small>Verified failure files</small><strong id="collect-failure">—</strong></div>
+        <div><small>Saving / incomplete</small><strong id="collect-pending">—</strong></div>
+        <div><small>PC2 disk free</small><strong id="collect-free">—</strong></div>
+      </div>
+      <p class="note" id="collect-path">Mount the thinkplus drive before collecting.</p>
+      <div class="control-feedback" id="dataset-location">Checking dataset storage…</div>
+      <div class="fields">
+        <label>Dataset / task folder<input id="collect-task" autocomplete="off" maxlength="64" placeholder="task_name_round_01"></label>
+        <label>Operator<input id="collect-operator" autocomplete="off" maxlength="80" placeholder="Operator ID (optional)"></label>
+        <label class="widefield">Task instruction<input id="collect-goal" autocomplete="off" maxlength="200" placeholder="Describe the task for this collection round"></label>
+        <label>Station<input id="collect-station" autocomplete="off" maxlength="80" placeholder="Station ID (optional)"></label>
+        <label>Scene note<input id="collect-scene" autocomplete="off" maxlength="80" placeholder="Objects or layout (optional)"></label>
+        <label>Head pose · pitch,yaw °<input id="collect-head-pose" autocomplete="off" value="35,0" maxlength="16" aria-describedby="head-pose-note"></label>
+      </div>
+      <div class="actions"><button id="create-dataset" class="green" data-action="create_dataset" disabled>Create new dataset folder</button></div>
+      <p class="note">A new folder keeps this round separate from earlier recordings. Existing folders are never overwritten. Enter its name and task instruction above, then create it on the mounted thinkplus SSD.</p>
+      <div class="control-feedback" id="pico-status">Checking PICO browser…</div>
+      <div class="actions"><button id="connect-pico" data-action="connect_pico" disabled>Connect PICO tunnel</button>
+        <button id="start-collector" class="green" data-action="start_collector" disabled>Connect data collector</button>
+        <button id="connect-pico-headset" data-action="connect_pico_headset" disabled>Open current page + VR on USB PICO</button>
+        <button id="collector-move-a" data-action="collector_move_a" disabled>Move to collection A pose</button></div>
+      <p class="note" id="head-pose-note">Use one head pose for all episodes in a round. Hardware limits: pitch −25° to 43°, yaw −45° to 45°.</p>
+      <p class="note">USB headset: <code>https://localhost:8012/?ws=wss://localhost:8012</code>. WiFi fallback: <code>https://10.1.100.29:8012/?ws=wss://10.1.100.29:8012</code>.</p>
+      <label class="check" style="margin-top:12px"><input type="checkbox" id="pico_video_verified">I see fresh live video in both PICO eyes, with no checkerboard or black screen</label>
+      <details class="setup"><summary>PICO connection steps and common problems</summary>
+        <p class="note">1. Connect the tunnel from this computer to PC2. 2. Mount the SSD on PC2 and connect the data collector; this starts the PC2 PICO service on port 8012. 3. For USB, plug in PICO and use “Open current page + VR”; this sets ADB reverse, leaves any stale VR view, opens the current Vuer page, and enters Virtual Reality. 4. Compare the headset overlay with the current collector status and confirm both eyes show a changing live image. A TCP connection alone does not prove the headset is showing the current session.</p>
+        <p class="note">If the page stays old, reload it using the button above. If USB is missing, check the cable, ADB authorization, and <code>adb devices</code>. If the tunnel is down, reconnect it and check PC2 service on port 8012. If one eye is checkerboard or black, stop recording and check both camera streams; a prior temporary same-image-for-both-eyes workaround is lost when the browser restarts. If PICO shows a certificate warning, accept the local headset service certificate before entering VR.</p>
+      </details>
+      <div class="checks" aria-label="Collection movement checks">
+        <label class="check"><input type="checkbox" id="collect_grounded">Both feet are stable on the floor; safety rope remains attached</label>
+        <label class="check"><input type="checkbox" id="collect_arms">The arm path to A or the side park pose is clear</label>
+        <label class="check"><input type="checkbox" id="collect_hands">Hands are clear, or any held object is supported</label>
+        <label class="check"><input type="checkbox" id="collect_estop">An on-site person holds the physical E-stop</label>
+      </div>
+      <div class="operations">
+        <button id="collect-begin" data-action="collector_start_episode" disabled>Start episode · align wrists</button>
+        <button id="collect-cancel" class="secondary" data-action="collector_cancel" disabled>Cancel alignment</button>
+        <button id="collect-success-button" class="green" data-action="collector_success" disabled>Save success</button>
+        <button id="collect-failure-button" class="amber" data-action="collector_failure" disabled>Save failure</button>
+        <button id="collect-mark" data-action="collector_mark" disabled>Mark perturbation</button>
+        <button id="collect-discard" class="red" data-action="collector_discard" disabled>Discard episode</button>
+        <button id="collect-force" class="secondary full" data-action="collector_force" disabled>Skip alignment and record now</button>
+      </div>
+      <div class="actions"><button id="collect-park" class="amber" data-action="collector_park" disabled>Park collector · keep arms enabled</button>
+        <button id="collect-release" class="secondary" data-action="collector_release" disabled>Release arm control after suspension</button></div>
+      <div class="checks" aria-label="Checks immediately before releasing collector arm control">
+        <label class="check"><input type="checkbox" id="release_feet_clear">For release now: both feet are fully off the floor</label>
+        <label class="check"><input type="checkbox" id="release_rope_loaded">For release now: the safety rope is bearing the load</label>
+        <label class="check"><input type="checkbox" id="release_estop">For release now: an on-site person holds the physical E-stop</label>
+      </div>
+      <p class="note">Save or discard before parking. Park moves arms to the side and keeps them enabled. Release may move the wrists against the hip covers; use it only after both feet are off the floor, rope is bearing the load, and the physical E-stop is staffed. These controls are not an emergency stop.</p>
+    </section>
+    </div>
+  </section>
+  <div id="message" role="status">Checking live systems…</div>
+</main>
+<div class="fixed"><div class="inner"><button id="fixed-hold" class="red big" disabled>HOLD</button>
+  <span id="fixed-safety">Software HOLD keeps the arms and hands enabled at their current position. Keep the on-site physical E-stop operator in place.</span></div></div>
+<script>
+const token = new URLSearchParams(location.search).get('t') || '';
+const $ = id => document.getElementById(id);
+const armJoints = ['Shoulder pitch','Shoulder roll','Shoulder yaw','Elbow','Wrist roll','Wrist pitch','Wrist yaw'];
+function temperatureText(value,unit='°C') { return Number.isFinite(value)?`${value.toFixed(0)}${unit}`:'—'; }
+function paintTemperature(data) {
+  const latest=data.latest, age=latest?.at?Date.now()/1000-latest.at:Infinity;
+  const stale=Boolean(data.error)||age>Math.max(25,(data.interval_s||10)*2.5);
+  const time=latest?.at?new Date(latest.at*1000).toLocaleTimeString():'never';
+  const status=$('temperature-status');
+  const faultIds=(latest?.motors||[]).filter(m=>m.motorstate).map(m=>m.id);
+  status.textContent=data.error?`Telemetry unavailable · last sample ${time} · ${data.error}`:
+    stale?`Stale reading · last sample ${time}`:
+    faultIds.length?`Motor fault codes on M${faultIds.join(', M')} · last sample ${time}`:
+    `Recording every ${data.interval_s}s · last sample ${time}`;
+  status.className='telemetry-status '+(stale||faultIds.length?'bad':'good');
+  $('temperature-log-path').textContent=`Local log: ${data.log_path||'unavailable'} · read only`;
+  const motors=latest?.motors||[];
+  function summary(ids) {
+    const selected=motors.filter(m=>ids(m.id));
+    if(!selected.length) return '—';
+    return `${temperatureText(Math.max(...selected.map(m=>m.case_c)))} / ${temperatureText(Math.max(...selected.map(m=>m.winding_c)))}`;
+  }
+  $('temperature-all').textContent=summary(()=>true);
+  $('temperature-left').textContent=summary(id=>id>=15&&id<=21);
+  $('temperature-right').textContent=summary(id=>id>=22&&id<=28);
+  for(const [side,first] of [['left',15],['right',22]]) {
+    const holder=$('temperature-'+side+'-detail'); holder.replaceChildren();
+    for(let id=first;id<first+7;id++) {
+      const m=motors.find(item=>item.id===id), row=document.createElement('div');
+      row.className='temp-row'+(m?.motorstate?' fault':'');
+      for(const value of [`M${id} ${armJoints[id-first]}`,
+        temperatureText(m?.case_c),temperatureText(m?.winding_c),
+        Number.isFinite(m?.voltage_v)?`${m.voltage_v.toFixed(1)}V`:'—']) {
+        const cell=document.createElement('span'); cell.textContent=value; row.appendChild(cell);
+      }
+      if(m?.motorstate) row.title=`Motor state code ${m.motorstate}`;
+      holder.appendChild(row);
+    }
+  }
+}
+async function refreshTemperature() {
+  try { paintTemperature(await api('/api/temperature')); }
+  catch(e) { const status=$('temperature-status'); status.textContent=`Temperature endpoint unavailable · ${e.message}`;
+    status.className='telemetry-status bad'; }
+}
+const names = {0:'FSM 0 · Idle',1:'FSM 1 · Damp',4:'FSM 4 · StandUp',703:'FSM 703 · Standing'};
+const phases = {initializing:'Initializing arm control',waiting_prepare:'Arms at sides · Ready to prepare',
+  preparing:'Moving to A pose',ready:'A pose ready',running:'Policy running',hold:'HOLD latched',parking:'Parking arms',
+  waiting_fsm:'Waiting for standing mode'};
+const collectPhases = {starting:'Collector connected · waiting for A pose',home_move:'Moving to collection A pose',
+  home:'Ready · reset scene, then start episode',align:'Aligning wrists · recording starts automatically',
+  record:'Recording episode',parked:'Parked · arms enabled; release only after suspension',
+  fault:'Collector park failed · inspect the robot and PC2 log'};
+let current = null, working = false, firstPaint = true, previousPhase = null;
+let activeTab = ['#data','#collection'].includes(location.hash)?'data':'act';
+function selectTab(mode, updateUrl=true) {
+  activeTab=mode; document.body.dataset.mode=mode;
+  for(const name of ['act','data']) {
+    const chosen=name===mode, tab=$('tab-'+name), panel=$(name+'-workspace');
+    tab.setAttribute('aria-selected',String(chosen)); tab.tabIndex=chosen?0:-1;
+    panel.hidden=!chosen;
+  }
+  $('recording-label').textContent=mode==='data'?'Data collection':'ACT trial';
+  if(updateUrl) history.replaceState(null,'',location.pathname+location.search+'#'+mode);
+  if(current) {
+    paint(current);
+    if(mode==='data'&&(!current.usb_mounted||current.hand_reset_required)) $('shared-setup').open=true;
+  }
+}
+function chip(id,text,kind='') { const el=$(id); el.textContent=text; el.className='state '+kind; }
+function metric(id,text,kind='') { const el=$(id); el.textContent=text; el.className=kind; }
+function message(text,error=false) { $('message').textContent=text; $('message').classList.toggle('error',error);
+  $(activeTab==='data'?'collection-feedback':'control-feedback').textContent=text; }
+async function api(path,method='GET',payload) {
+  const response=await fetch(path,{method,headers:{'X-Act-Token':token,'Content-Type':'application/json'},
+    body:payload?JSON.stringify(payload):undefined,cache:'no-store'});
+  const data=await response.json(); if(!response.ok) throw Error(data.error||`HTTP ${response.status}`); return data;
+}
+function checks() { return Object.fromEntries(['feet_clear','rope_loaded','estop','feet_planted','rope_slack','estop_ground']
+  .concat(['hands_clear','recovery_grounded','recovery_arms','recovery_hands','recovery_estop','recovery_parked',
+           'collect_grounded','collect_arms','collect_hands','collect_estop','pico_video_verified',
+           'release_feet_clear','release_rope_loaded','release_estop'])
+  .map(id=>[id,$(id).checked])); }
+function paint(s) {
+  current=s; const fsm=s.fsm, r=s.runner, phase=r?.phase; const active=Boolean(r);
+  const collector=s.collector, cp=collector?.phase, cs=collector?.session, collecting=Boolean(collector);
+  const recovering=Boolean(s.busy&&s.busy.startsWith('Return to A'));
+  document.body.dataset.actActive=String(active||recovering);
+  if(phase==='hold'&&previousPhase!=='hold') {
+    ['recovery_grounded','recovery_arms','recovery_hands','recovery_estop','recovery_parked'].forEach(id=>$(id).checked=false);
+  }
+  previousPhase=phase;
+  $('connection').className='live '+(s.pc2&&s.thor?'ok':'bad');
+  $('connection').lastElementChild.textContent=s.pc2&&s.thor?'PC2 + Thor connected':'Connection needs attention';
+  metric('fsm',names[fsm]||(s.pc2?'FSM unavailable':'H2 / PC2 offline'),fsm===4?'good':'warn');
+  metric('runner',collecting?(collectPhases[cp]||cp):phase==='hold'&&r?.hold_reason?`ACT HOLD · ${r.hold_reason}`:
+    phases[phase]||(active?phase:'Available'),collecting||active&&phase!=='hold'?'good':'warn');
+  metric('sensors',s.camera&&s.hands?'Cameras + hands ready':`${s.camera?'Camera ready':'Camera off'} · ${s.hands?'Hands ready':'Hands off'}`,
+    s.camera&&s.hands?'good':'warn');
+  metric('recording',activeTab==='data'?(cp==='record'?`REC #${(cs?.episode??-1)+1}`:
+    collecting?collectPhases[cp]||cp:'Not recording'):
+    r?.record_dir?'Trial logging enabled':s.inference?'Inference server online':'Inference server offline',
+    (activeTab==='data'?cp==='record':Boolean(r?.record_dir))?'good':'warn');
+  chip('power-state',s.pc2?`PC2 online · ${names[fsm]||'FSM unknown'}`:'Waiting for PC2',s.pc2?'good':'warn');
+  chip('stand-state',fsm===4?(s.ground_confirmed?'FSM 4 · Grounded confirmed':'FSM 4 · Awaiting grounded check'):
+    fsm===1?'Damp verified · Suspended':'Waiting for Damp',fsm===4&&s.ground_confirmed?'good':'warn');
+  chip('thor-state',s.thor_initialized?'Drivers + aliases ready':s.thor?'Initialization required':'Thor offline',s.thor_initialized?'good':'warn');
+  chip('sensor-state',s.camera&&s.hands?'Both services active':`${s.camera?'Camera active':'Camera off'} · ${s.hands?'Hands active':'Hands off'}`,
+    s.camera&&s.hands?'good':'warn');
+  const sharedReady=s.pc2&&s.thor&&fsm===4&&s.ground_confirmed&&s.thor_initialized&&s.camera&&s.hands&&!s.hand_reset_required;
+  const setupReady=sharedReady&&(activeTab==='act'||s.usb_mounted);
+  $('setup-summary').textContent=setupReady?'Ready · click to review':'Needs attention · click to review';
+  if(firstPaint) $('shared-setup').open=!setupReady;
+  chip('compute-state',s.inference&&s.tunnel?'Inference + tunnel ready':`${s.inference?'Inference ready':'Inference off'} · ${s.tunnel?'Tunnel ready':'Tunnel off'}`,
+    s.inference&&s.tunnel?'good':'warn');
+  chip('runner-state',active?phases[phase]||phase:collecting?'Data collector owns arm control':
+    s.hand_reset_required?'Reset hand service before reconnecting':'Runner not connected',active&&phase!=='hold'?'good':'warn');
+  chip('trial-state',phase==='hold'&&r?.hold_reason?`HOLD · ${r.hold_reason}`:
+    active?phases[phase]||phase:'Waiting for runner',phase==='ready'||phase==='running'?'good':phase==='hold'?'warn':'');
+  chip('usb-state',s.usb_mounted?'Mounted on PC2':s.usb_present?'Drive found · Not mounted':
+    s.usb_error?'USB check failed':s.pc2?'thinkplus drive not found':'PC2 offline',s.usb_mounted?'good':'warn');
+  $('usb-detail').textContent=s.usb_present?
+    `${s.usb_label} · ${s.usb_device} · ${s.usb_filesystem} · ${s.usb_size} · ${s.usb_mountpoint||'No mountpoint'}`:
+    (s.usb_error||'Insert the thinkplus USB drive into PC2.');
+  const usbDevice=/^\/dev\/[a-zA-Z0-9]+$/.test(s.usb_device||'')?s.usb_device:'/dev/sda2';
+  $('usb-command').textContent=`ssh -tt -J unitree@10.1.100.213 unitree@192.168.123.162 'mkdir -p ~/act_usb && sudo mount -t exfat -o uid=1000,gid=1000 ${usbDevice} ~/act_usb'`;
+  $('record-path').textContent=r?.record_dir?`Recording directory: ${r.record_dir}`:'';
+  chip('collection-state',collecting?(collectPhases[cp]||cp):active?'ACT runner owns arm control':'Collector not connected',
+    cp==='home'||cp==='record'?'good':cp==='parked'||active?'warn':'');
+  $('collect-prereqs').textContent=`PICO tunnel ${s.pico_tunnel?'connected':'not connected'} · USB ${s.usb_mounted?'mounted':'not mounted'} · `+
+    `hands ${s.hands?'online':'offline'}${s.hand_reset_required?' (reset required after ACT HOLD)':''} · `+
+    `arm controller ${active?'ACT':collecting?'collection':'available'}`;
+  $('collect-episode').textContent=cs?.episode>=0?String(cs.episode+1):'—';
+  $('collect-success').textContent=collector?.files?.success??'—';
+  $('collect-failure').textContent=collector?.files?.fail??'—';
+  $('collect-pending').textContent=collector?.files?.pending??'—';
+  const free=cs?.disk_free_gb??s.collect_disk?.free_gb;
+  $('collect-free').textContent=free==null?'—':`${free} GB`;
+  $('collect-path').textContent=s.usb_mounted?
+    `Data directory: ${collector?.files?.path||s.usb_mountpoint+'/h2_data/'+($('collect-task').value.trim()||'<task name>')} · ${s.collect_disk?.writable?'Writable':'Not writable'}${s.collect_disk?.on_root?' · System disk detected':''}`:
+    'Mount the thinkplus drive on PC2 before collecting. Recording is blocked while it is absent.';
+  $('dataset-location').textContent=s.local_usb?
+    `thinkplus SSD on this computer: ${s.local_usb.mountpoint} · ${s.local_usb.free_gb} GB free. New datasets can be created here; move the SSD to PC2 before recording.`:
+    s.usb_mounted?`thinkplus SSD on PC2: ${s.usb_mountpoint} · ${s.collect_disk?.free_gb??'—'} GB free. New datasets can be created here.`:
+    'Attach and mount the thinkplus SSD to create a new dataset.';
+  const pico=s.pico_headset||{};
+  $('pico-status').textContent=`Tunnel ${s.pico_tunnel?'ready':'offline'} · PC2 service ${s.pico_service?'online':'offline'} · USB headset ${pico.usb_connected?'connected':'not detected'} · USB forward ${pico.usb_reverse?'ready':'absent'} · VR ${pico.vr_activity?'active':'not verified'}. ${pico.error||'Check fresh video in both eyes before recording.'}`;
+  const align=cs?.align;
+  $('collection-feedback').textContent=cp==='record'?
+    `REC · ${(cs?.rec_s??0).toFixed(1)} s · ${cs?.marks??0} perturbation marks · Save success/failure or discard when done.`:
+    cp==='align'?(align?`Align wrists: L ${align.l_cm} cm / ${align.l_deg}° · R ${align.r_cm} cm / ${align.r_deg}° · target < ${cs.align_tol_cm} cm.`:
+      'Align both wrists with the robot hands; recording begins when both match.'):
+    cs?.disk_error?`Disk warning: ${cs.disk_error}`:
+    collecting?(collectPhases[cp]||cp):active?'Finish the ACT run and release its runner before collecting.':
+    s.hand_reset_required?'Reset the hand service after the previous ACT HOLD before connecting the collector.':
+    'Enter a task name and goal, mount the USB drive, then connect the collector.';
+  const physicalLift=$('feet_clear').checked&&$('rope_loaded').checked&&$('estop').checked;
+  const physicalGround=$('feet_planted').checked&&$('rope_slack').checked&&$('estop_ground').checked;
+  $('damp').disabled=working||fsm!==0||!physicalLift||active;
+  $('standup').disabled=working||fsm!==1||!physicalLift;
+  $('grounded').disabled=working||fsm!==4||!physicalGround||s.ground_confirmed;
+  $('camera').disabled=working||!s.thor_initialized||s.camera;
+  $('hands').disabled=working||!s.thor_initialized||s.hands;
+  $('reset-hands').disabled=working||active||!s.hands||!$('hands_clear').checked;
+  $('inference').disabled=working||s.inference;
+  $('tunnels').disabled=working||!s.pc2||(s.tunnel&&Boolean(r));
+  $('mount-usb').disabled=working||!s.pc2||!s.usb_present||s.usb_mounted;
+  $('connect-runner').disabled=working||recovering||active||collecting||s.hand_reset_required||fsm!==4||!s.ground_confirmed||!s.camera||!s.hands||!s.inference||!s.tunnel;
+  $('prepare').disabled=working||recovering||!s.ground_confirmed||phase!=='waiting_prepare';
+  $('start').disabled=working||recovering||!s.ground_confirmed||phase!=='ready';
+  $('hold').disabled=(!active&&!recovering)||phase==='hold'||phase==='parking';
+  $('fixed-hold').disabled=$('hold').disabled;
+  $('fixed-safety').textContent=collecting?'Data collection uses PICO teleoperation. This ACT HOLD button is unavailable; the on-site operator must retain the physical E-stop.':
+    'Software HOLD keeps the arms and hands enabled at their current position. Keep the on-site physical E-stop operator in place.';
+  $('return-a').disabled=working||recovering||!(phase==='hold'&&['web button','keyboard','SIGINT'].includes(r?.hold_reason)
+    ||!active&&s.hand_reset_required&&fsm===4&&s.ground_confirmed&&s.camera&&s.hands&&s.inference&&s.tunnel);
+  $('park').disabled=working||recovering||phase!=='hold';
+  const collectChecks=['collect_grounded','collect_arms','collect_hands','collect_estop'].every(id=>$(id).checked);
+  $('connect-pico').disabled=working||s.pico_tunnel;
+  $('connect-pico-headset').disabled=working||!s.pc2||!s.pico_service||!pico.usb_connected||cp==='record'||cp==='align'||cp==='home_move';
+  $('create-dataset').disabled=working||active||collecting||!(s.local_usb?.writable||(s.usb_mounted&&s.collect_disk?.writable&&!s.collect_disk?.on_root))||
+    !$('collect-task').value.trim()||!$('collect-goal').value.trim();
+  $('start-collector').disabled=working||active||collecting||s.hand_reset_required||fsm!==4||!s.ground_confirmed||!s.camera||!s.hands||!s.pico_tunnel||
+    !s.usb_mounted||!s.collect_disk?.writable||s.collect_disk?.on_root||s.collect_disk?.free_gb<20||
+    !collectChecks||!$('collect-task').value.trim()||!$('collect-goal').value.trim();
+  $('collector-move-a').disabled=working||cp!=='starting'||!collectChecks;
+  $('collect-begin').disabled=working||cp!=='home'||!collectChecks||!s.pico_service||!s.pico_tunnel||!$('pico_video_verified').checked||Boolean(cs?.disk_error);
+  $('collect-force').disabled=working||!['home','align'].includes(cp)||!collectChecks||!s.pico_service||!s.pico_tunnel||!$('pico_video_verified').checked||Boolean(cs?.disk_error);
+  $('collect-cancel').disabled=working||cp!=='align';
+  $('collect-success-button').disabled=working||cp!=='record'||!collectChecks;
+  $('collect-failure-button').disabled=working||cp!=='record'||!collectChecks;
+  $('collect-discard').disabled=working||cp!=='record'||!collectChecks;
+  $('collect-mark').disabled=working||cp!=='record';
+  $('collect-park').disabled=working||!collectChecks||!collecting||cp==='record'||cp==='parked'||cp==='fault';
+  $('collect-release').disabled=working||cp!=='parked'||!$('release_feet_clear').checked||!$('release_rope_loaded').checked||!$('release_estop').checked;
+  const last=s.last_action;
+  $('control-feedback').textContent=recovering?s.busy:
+    phase==='parking'?'Park command received · arms moving toward the side pose.':
+    phase==='hold'?`HOLD latched (${r?.hold_reason||'operator'}). Check the four items below, then choose Return to A or Park.`:
+    last&&!last.ok?`Action failed: ${last.message}`:
+    !active&&last?.name==='park'?'Park complete · runner disconnected; arm control released. FSM '+fsm+'.':
+    !active&&s.hand_reset_required?'Runner disconnected after HOLD · confirm the side pose before Return to A.':
+    phase==='ready'&&last?.name==='return_a'?'Return to A complete · press Start policy + record when the scene is ready.':
+    phase==='ready'?'A pose ready · policy is stopped until Start is pressed.':
+    phase==='waiting_prepare'?'Runner connected at the side pose · use Move arms to A pose.':
+    active?phases[phase]||phase:'Runner not connected.';
+  const completed=[s.pc2&&s.thor,fsm===4&&s.ground_confirmed,s.thor_initialized&&s.camera&&s.hands,
+    s.inference&&s.tunnel,phase==='running'];
+  ['power','stand','sensors','compute','trial'].forEach((id,i)=>{
+    const currentStep=i===4?active&&phase!=='running':!completed[i]&&completed.slice(0,i).every(Boolean);
+    $('m-'+id).className='milestone '+(completed[i]?'done':currentStep?'current':'');
+  });
+  const dataDone=[sharedReady,s.usb_mounted&&s.pico_tunnel,collecting&&['home','align','record'].includes(cp),cp==='record'];
+  ['hardware','storage','collector','episode'].forEach((id,i)=>{
+    $('m-data-'+id).className='milestone '+(dataDone[i]?'done':!dataDone[i]&&dataDone.slice(0,i).every(Boolean)?'current':'');
+  });
+  if(firstPaint) { message(activeTab==='data'?'Set up the collector, then record raw episodes.':
+    phase==='hold'&&r?.hold_reason?`HOLD latched: ${r.hold_reason}. Park when the on-site operator is ready.`:
+    active?`Live runner: ${phases[phase]||phase}`:'Follow the ACT steps to connect the runner.',phase==='hold'); firstPaint=false; }
+}
+async function refresh() { try { paint(await api('/api/status')); } catch(e) { $('connection').className='live bad';
+  $('connection').lastElementChild.textContent='Dashboard disconnected'; message(`Status error: ${e.message}`,true); } }
+async function act(name) {
+  if(working&&name!=='hold') return;
+  const motionChecks=['recovery_grounded','recovery_arms','recovery_hands','recovery_estop'];
+  if(name==='return_a'&&!current?.runner) motionChecks.push('recovery_parked');
+  if((name==='park'||name==='return_a')&&!motionChecks.every(id=>$(id).checked)) {
+    message(`Before moving, confirm all ${motionChecks.length} applicable physical checks below.`,true); return;
+  }
+  if(name==='collector_discard'&&!confirm('Discard the current episode and return to A pose?')) return;
+  if(name==='collector_force'&&!confirm('Skip wrist alignment and start recording immediately?')) return;
+  if(name==='collector_release'&&!confirm('Both feet are suspended and the E-stop is staffed. Release arm control now?')) return;
+  if(name==='connect_pico_headset') $('pico_video_verified').checked=false;
+  const isHold=name==='hold'; if(!isHold) working=true; if(current) paint(current);
+  message(name==='park'?'Sending Park to PC2…':name==='return_a'?'Returning to A: parking, resetting hands, reconnecting, then moving to A…':`${name.replaceAll('_',' ')}…`);
+  const settings={task_name:$('collect-task').value.trim(),task_goal:$('collect-goal').value.trim(),
+    operator:$('collect-operator').value.trim(),station:$('collect-station').value.trim(),scene:$('collect-scene').value.trim(),
+    head_pose:$('collect-head-pose').value.trim()};
+  try { const out=await api('/api/action','POST',{action:name,checks:checks(),settings}); message(out.message); }
+  catch(e) { message(e.message,true); }
+  finally { if(!isHold) working=false; await refresh(); }
+}
+document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>act(b.dataset.action)));
+['feet_clear','rope_loaded','estop','feet_planted','rope_slack','estop_ground','hands_clear',
+ 'recovery_grounded','recovery_arms','recovery_hands','recovery_estop','recovery_parked',
+ 'collect_grounded','collect_arms','collect_hands','collect_estop','pico_video_verified',
+ 'release_feet_clear','release_rope_loaded','release_estop']
+ .forEach(id=>$(id).addEventListener('change',()=>current&&paint(current)));
+['collect-task','collect-goal','collect-operator','collect-station','collect-scene','collect-head-pose'].forEach(id=>
+  $(id).addEventListener('input',()=>current&&paint(current)));
+$('tab-act').addEventListener('click',()=>selectTab('act'));
+$('tab-data').addEventListener('click',()=>selectTab('data'));
+document.querySelector('.mode-tabs').addEventListener('keydown',e=>{
+  if(!['ArrowLeft','ArrowRight'].includes(e.key)) return;
+  e.preventDefault(); const next=activeTab==='act'?'data':'act'; selectTab(next); $('tab-'+next).focus();
+});
+$('hold').addEventListener('click',()=>act('hold')); $('fixed-hold').addEventListener('click',()=>act('hold'));
+$('refresh').addEventListener('click',refresh);
+$('download-temperature-log').addEventListener('click',async()=>{
+  try { const response=await fetch('/api/temperature/log',{headers:{'X-Act-Token':token},cache:'no-store'});
+    if(!response.ok) throw Error((await response.json()).error||`HTTP ${response.status}`);
+    const blob=await response.blob(), url=URL.createObjectURL(blob), link=document.createElement('a');
+    link.href=url; link.download=`h2-temperature-${new Date().toLocaleDateString('en-CA')}.jsonl`;
+    link.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+  } catch(e) { message(`Temperature log download failed: ${e.message}`,true); }
+});
+$('copy-command').addEventListener('click',async()=>{try {await navigator.clipboard.writeText($('thor-command').textContent);
+  message('Thor initialization command copied. Run it in your parklab terminal and enter the sudo password there.');}
+  catch(e){message('Copy failed; select and copy the command shown above.',true);}});
+$('copy-usb-command').addEventListener('click',async()=>{try {await navigator.clipboard.writeText($('usb-command').textContent);
+  message('PC2 USB mount command copied. Run it in your parklab terminal and enter the PC2 sudo password there.');}
+  catch(e){message('Copy failed; select and copy the USB command shown above.',true);}});
+selectTab(activeTab,false); refresh(); refreshTemperature(); setInterval(refresh,2500); setInterval(refreshTemperature,5000);
+</script>
+</html>

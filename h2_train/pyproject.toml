@@ -1,0 +1,11 @@
+[project]
+name = "h2-train"
+version = "0.1.0"
+description = "H2 + Sharpa teleop data -> LeRobot v3, and training helpers"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "lerobot==0.4.4",      # same version as GB300 ~/parklab/cosmos-framework (.venv)
+    "opencv-python-headless",
+    "numpy",
+    "pyzmq",
+]
