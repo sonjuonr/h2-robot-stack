@@ -179,6 +179,11 @@ def main():
         parser.error("a fine-tuned local GR00T checkpoint with config.json is required")
     if not (args.gr00t_repo / "gr00t/policy/gr00t_policy.py").is_file():
         parser.error("--gr00t-repo must point to Isaac-GR00T source")
+    # The training host keeps its gated Cosmos processor in a local mirror under
+    # the vendor checkout. Resolve the checkpoint's relative model name there.
+    backbone_name = json.loads((args.model / "config.json").read_text()).get("model_name")
+    if backbone_name and (args.gr00t_repo / backbone_name / "preprocessor_config.json").is_file():
+        os.chdir(args.gr00t_repo)
     sys.path.insert(0, str(args.gr00t_repo))
     from gr00t.data.embodiment_tags import EmbodimentTag
     from gr00t.data.types import ActionFormat, ActionRepresentation, ActionType
@@ -203,13 +208,26 @@ def main():
                                     ActionRepresentation.RELATIVE, ActionRepresentation.RELATIVE,
                                     ActionRepresentation.ABSOLUTE, ActionRepresentation.ABSOLUTE]:
         raise ValueError("checkpoint arm/grasp action semantics do not match H2")
+    # Force the first CUDA compile and validate a full action before exposing the
+    # service as ready. No robot command or trial recording occurs here.
+    warmup_started = time.monotonic()
+    blank = np.full((320, 320, 3), 110, dtype=np.uint8)
+    ok, encoded = cv2.imencode(".jpg", blank)
+    if not ok:
+        raise RuntimeError("GR00T warmup image encode failed")
+    dummy = make_observation(np.zeros(16, dtype=np.float32),
+                             [encoded.tobytes()] * len(video_keys), args.prompt, video_keys)
+    policy.reset()
+    warmup_actions, _ = policy.get_action(dummy)
+    decode_chunk(warmup_actions)
+    warmup_seconds = round(time.monotonic() - warmup_started, 2)
     worker = ChunkWorker(policy)
     recorder = TrialRecorder(args.record_dir, args.model, video_keys)
     context = zmq.Context()
     socket = context.socket(zmq.REP)
     socket.setsockopt(zmq.LINGER, 0)
     socket.bind(args.bind)
-    print(f"GR00T ready: {args.model} on {args.device}; {args.bind}", flush=True)
+    print(f"GR00T ready: {args.model} on {args.device}; {args.bind}; warmup {warmup_seconds}s", flush=True)
     try:
         while True:
             parts = socket.recv_multipart()
@@ -219,6 +237,7 @@ def main():
                 if len(parts) == 1 and header.get("ping"):
                     socket.send_json({"ok": True, "model_type": "gr00t", "model": str(args.model),
                                       "record_dir": str(args.record_dir), "cameras": video_keys,
+                                      "prompt": args.prompt, "warmup_seconds": warmup_seconds,
                                       **worker.status()})
                     continue
                 if len(parts) != 1 + len(video_keys):

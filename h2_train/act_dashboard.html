@@ -209,7 +209,7 @@
     <div class="layout">
     <section class="card" aria-labelledby="compute-title">
       <div class="cardhead"><span class="num">1</span><div><h2 id="compute-title">Choose and connect the policy model</h2>
-        <p class="desc">ACT runs on this computer. GR00T runs on GB300 after a trained checkpoint is available. Both must report a matching model and active trial recording.</p></div></div>
+        <p class="desc">ACT runs on this computer. GR00T checkpoint-2000 runs on GB300. Both must report the matching model and active trial recording.</p></div></div>
       <div class="actions"><select id="model-choice" aria-label="Policy model"><option value="act">ACT</option><option value="gr00t">GR00T</option></select>
         <button id="select-model" type="button">Use selected model</button></div>
       <p class="note" id="model-feedback">Checking selected model…</p>
@@ -413,10 +413,10 @@ function paint(s) {
     $('model-choice').value=model; $('model-choice').dataset.current=model;
   }
   $('model-feedback').textContent=model==='gr00t'?
-    (s.inference?`GR00T checkpoint: ${s.inference_info?.model||'connected'} · recording: ${s.inference_info?.record_dir||'unavailable'}`:
-      'GR00T checkpoint not connected. Start the GR00T server on GB300, then connect its tunnel here. Runner start remains blocked until a matching server responds.'):
+    (s.inference?`GR00T checkpoint: ${s.inference_info?.model||'connected'} · prompt: “${s.inference_info?.prompt||s.gr00t_prompt}” · recording: ${s.inference_info?.record_dir||'unavailable'}`:
+      `GR00T checkpoint: ${s.gr00t_checkpoint} · prompt: “${s.gr00t_prompt}” · click Load GB300 inference. Runner start stays blocked until this exact model responds.`):
     (s.inference?`ACT checkpoint: ${s.inference_info?.model||'connected'}`:'ACT checkpoint is not loaded.');
-  $('inference').textContent=model==='gr00t'?'Connect GB300 inference':'Start ACT inference';
+  $('inference').textContent=model==='gr00t'?'Load GB300 inference':'Start ACT inference';
   $('recording-label').textContent=activeTab==='data'?'Data collection':`${modelName} trial`;
   const collector=s.collector, cp=collector?.phase, cs=collector?.session, collecting=Boolean(collector);
   const recovering=Boolean(s.busy&&s.busy.startsWith('Return to A'));

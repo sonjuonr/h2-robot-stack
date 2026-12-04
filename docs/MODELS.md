@@ -34,29 +34,33 @@ In Model Evaluation, choose **ACT** and click **Use selected model**. Click **St
 
 ## GR00T on GB300
 
-The first upcoming GB300 checkpoint is trained from `head_left` and `wrist_left`. The inference bridge reads the checkpoint modality and can also handle a later `head_left`, `wrist_left`, `wrist_right` checkpoint. It sends 16D measured state and the task instruction, decodes a 16-frame action chunk into absolute arm targets and grasp commands, and supplies the existing PC2 joint limits, tracking checks, action age check and latched HOLD. The GR00T service records its own trials on GB300. A checkpoint directory with `config.json` is required; a base model alone will be rejected.
+The selected GB300 checkpoint is `coffee_box_gr00t_n17_all127_3cam_20261204/checkpoint-2000`, fine-tuned on 127 episodes. It uses `head_left`, `wrist_left`, and `wrist_right`, plus 16 measured arm/grasp values. Its single training task prompt is **`Place the coffee bottle into the box.`** (from the training dataset's `meta/tasks.jsonl`). The H2 action modality predicts 16 frames; the base model's 40-frame capacity is a maximum, not this checkpoint's H2 action length. The bridge returns absolute arm targets and grasp commands to the PC2 runner, which applies joint limits, tracking checks, action age checks, and latched HOLD. GR00T trials record on GB300.
 
-After the fine-tuned checkpoint exists and offline action outputs have been checked, copy the bridge to GB300 from parklab:
+The dashboard's **Load GB300 inference** button starts this checkpoint server and its SSH tunnel automatically after the bridge is present on GB300. To deploy the bridge from parklab:
 
 ```bash
 scp /home/quanlong/Desktop/robot_cam_shots/h2_train/serve_gr00t_policy.py \
   parclab@100.68.14.12:/data/h2_gr00t/serve_gr00t_policy.py
 ```
 
-On GB300, start the checkpoint server in its GR00T Python environment. The command below uses the first two-camera training run's expected path. It will stop with an error until that checkpoint is present:
+For manual startup on GB300, use the same environment as training. The CUDA 12.9 NVRTC preload is required for the GB300 GPU; without it, the first action prediction fails with `invalid value for --gpu-architecture`:
 
 ```bash
 REPO=/data/h2_gr00t/gr00t_prep/vendor/Isaac-GR00T
-RUN=/data/h2_gr00t/runs/coffee_box_gr00t_n17_2cam_20261204
+RUN=/data/h2_gr00t/runs/coffee_box_gr00t_n17_all127_3cam_20261204
+export LD_PRELOAD=/usr/local/cuda-12.9/targets/sbsa-linux/lib/libnvrtc.so.12.9.86
+export HF_HUB_OFFLINE=1
+cd "$REPO"
 CUDA_VISIBLE_DEVICES=1 "$REPO/.venv/bin/python" -u \
   /data/h2_gr00t/serve_gr00t_policy.py \
   --gr00t-repo "$REPO" \
   --model "$RUN/checkpoint-2000" \
   --device cuda:0 \
   --bind tcp://127.0.0.1:47021 \
+  --prompt 'Place the coffee bottle into the box.' \
   --record-dir "$RUN/live_trials"
 ```
 
-The service stays on GB300 loopback. On parklab, choose **GR00T** and click **Use selected model**, then **Connect GB300 inference**. That starts the SSH forward from parklab port 47021 to GB300 port 47021. Wait for the console to show the actual checkpoint and recording path, then **Connect tunnels** to forward PC2 port 47021 and its runner page. **Connect runner** starts PC2 with `--model gr00t`; its preflight checks the model type and camera list. With no responding checkpoint, the console blocks runner start. The GB300 SSH destination defaults to `parclab@100.68.14.12`; set `H2_GR00T_HOST` before launching the dashboard if the host changes.
+The service stays on GB300 loopback. On parklab, choose **GR00T**, click **Use selected model**, then **Load GB300 inference**. Wait for the console to show the exact checkpoint, prompt, and recording path. **Connect tunnels** then forwards PC2 port 47021 and its runner page. **Connect runner** starts PC2 with `--model gr00t`; its preflight checks the model type and camera list. With no responding checkpoint, the console blocks runner start. The GB300 SSH destination defaults to `parclab@100.68.14.12`; set `H2_GR00T_HOST` before launching the dashboard if the host changes. For a future compatible 3-camera checkpoint, set `H2_GR00T_MODEL` and `H2_GR00T_PROMPT` before starting the dashboard.
 
-The GR00T action bridge has only been checked with a fake policy on parklab. The real checkpoint, its inference timing, and robot motion still need verification after training. If a chunk is late, camera feedback is missing, tracking diverges, or a target exceeds joint limits, PC2 latches HOLD; the on-site physical E-stop remains essential.
+The real checkpoint passed a synthetic-image inference preflight on GB300: it returned a finite 16-value action and served 60 dry-run requests at 30 Hz. The server repeats a full action preflight before opening its port after each restart. This is an interface check, not a robot trial or task-success test. If a chunk is late, camera feedback is missing, tracking diverges, or a target exceeds joint limits, PC2 latches HOLD; the on-site physical E-stop remains essential.

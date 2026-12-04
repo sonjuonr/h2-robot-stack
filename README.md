@@ -33,7 +33,7 @@ experiments/
 start_dashboard.sh                 # Local web console launcher
 ```
 
-The dashboard runs on the **parklab computer**. PC2 sends H2 arm commands; Thor serves cameras and Sharpa hands. The web console has two independent tabs: **Model Evaluation** and **Data Collection**. Model Evaluation selects ACT or GR00T before connecting the runner. Data Collection produces raw episodes for later model training; it does not require either model checkpoint. GR00T's first GB300 run is trained from two cameras; the bridge reads the checkpoint modality and also supports a later three-camera checkpoint.
+The dashboard runs on the **parklab computer**. PC2 sends H2 arm commands; Thor serves cameras and Sharpa hands. The web console has two independent tabs: **Model Evaluation** and **Data Collection**. Model Evaluation selects ACT or GR00T before connecting the runner. Data Collection produces raw episodes for later model training; it does not require either model checkpoint. The selected GB300 GR00T checkpoint is trained on 127 episodes with the head-left, left-wrist, and right-wrist cameras; its task prompt and launch steps are in [docs/MODELS.md](docs/MODELS.md).
 
 `experiments/` preserves earlier H2 prototype code. It is not part of the live startup path; large Isaac, vendor and generated assets are not bundled.
 

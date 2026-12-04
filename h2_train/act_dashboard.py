@@ -32,6 +32,14 @@ RECORD_DIR = HERE / "runs/coffee_box_act_20261202/live_trials"
 MODEL_PORTS = {"act": 47020, "gr00t": 47021}
 SELECTED_MODEL_FILE = Path.home() / ".config/h2_act/selected_model"
 GR00T_HOST = os.environ.get("H2_GR00T_HOST", "parclab@100.68.14.12")
+GR00T_MODEL = os.environ.get(
+    "H2_GR00T_MODEL",
+    "/data/h2_gr00t/runs/coffee_box_gr00t_n17_all127_3cam_20261204/checkpoint-2000")
+GR00T_PROMPT = os.environ.get("H2_GR00T_PROMPT", "Place the coffee bottle into the box.")
+GR00T_REPO = "/data/h2_gr00t/gr00t_prep/vendor/Isaac-GR00T"
+GR00T_SCRIPT = "/data/h2_gr00t/serve_gr00t_policy.py"
+GR00T_RECORD_DIR = str(Path(GR00T_MODEL).parent / "live_trials")
+GR00T_NVRTC = "/usr/local/cuda-12.9/targets/sbsa-linux/lib/libnvrtc.so.12.9.86"
 TEMPERATURE_LOG_DIR = HERE / "runs/h2_temperature_logs"
 TEMPERATURE_INTERVAL_S = 10
 TOKEN_FILE = Path.home() / ".config/h2_act/dashboard_token"
@@ -98,6 +106,11 @@ def policy_ping(port, expected):
             return None
         info = json.loads(result.stdout)
         if not info.get("ok") or info.get("model_type", "act") != expected or not info.get("record_dir"):
+            return None
+        if expected == "gr00t" and (info.get("error") or info.get("model") != GR00T_MODEL or
+                                    info.get("prompt") != GR00T_PROMPT or
+                                    tuple(info.get("cameras", ())) !=
+                                    ("head_left", "wrist_left", "wrist_right")):
             return None
         return info
     except (OSError, ValueError, subprocess.TimeoutExpired):
@@ -378,6 +391,7 @@ class Dashboard:
         result = {"pc2": False, "thor": False, "fsm": None, "thor_initialized": False,
                   "camera": False, "hands": False, "inference": bool(server_info),
                   "selected_model": selected_model, "inference_info": server_info,
+                  "gr00t_checkpoint": GR00T_MODEL, "gr00t_prompt": GR00T_PROMPT,
                   "tunnel": False, "runner": None,
                   "record_dir": server_info.get("record_dir") if server_info else None,
                   "usb_present": False, "usb_mounted": False, "usb_device": None,
@@ -510,16 +524,34 @@ class Dashboard:
         if policy_ping(port, model):
             return model.upper() + " inference is ready and recording"
         if model == "gr00t":
-            if port_open(port):
-                raise RuntimeError("Port 47021 is open, but no matching GR00T checkpoint server is responding. Check the GB300 process and SSH tunnel")
-            log = open("/tmp/h2_gr00t_tunnel_dashboard.log", "ab", buffering=0)
-            subprocess.Popen(["ssh", "-N", "-L", "127.0.0.1:47021:127.0.0.1:47021",
-                              "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes",
-                              "-o", "ServerAliveInterval=3", "-o", "ServerAliveCountMax=3",
-                              GR00T_HOST], stdin=subprocess.DEVNULL, stdout=log,
-                             stderr=subprocess.STDOUT, start_new_session=True)
-            log.close()
-            return "GB300 tunnel requested. Start serve_gr00t_policy.py with the trained checkpoint on GB300; Recheck status after it responds"
+            python = GR00T_REPO + "/.venv/bin/python"
+            for required in (GR00T_MODEL + "/config.json", GR00T_SCRIPT, python, GR00T_NVRTC):
+                check = remote(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", GR00T_HOST],
+                               "test -f " + shlex.quote(required), timeout=8)
+                if check.returncode:
+                    raise RuntimeError(f"GB300 is unavailable or missing {required}")
+            command = ["env", "CUDA_VISIBLE_DEVICES=1", "LD_PRELOAD=" + GR00T_NVRTC,
+                       "HF_HUB_OFFLINE=1", python, "-u", GR00T_SCRIPT,
+                       "--gr00t-repo", GR00T_REPO, "--model", GR00T_MODEL,
+                       "--device", "cuda:0", "--bind", "tcp://127.0.0.1:47021",
+                       "--prompt", GR00T_PROMPT, "--record-dir", GR00T_RECORD_DIR]
+            pattern = "^" + re.escape(python + " -u " + GR00T_SCRIPT)
+            launch = ("pgrep -f " + shlex.quote(pattern) + " >/dev/null || "
+                      "setsid -f " + shlex.join(command) +
+                      " > /tmp/h2_gr00t_inference_dashboard.log 2>&1 < /dev/null")
+            result = remote(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", GR00T_HOST],
+                            launch, timeout=10)
+            if result.returncode:
+                raise RuntimeError("GB300 GR00T launch failed: " + (result.stderr or result.stdout).strip()[-400:])
+            if not port_open(port):
+                log = open("/tmp/h2_gr00t_tunnel_dashboard.log", "ab", buffering=0)
+                subprocess.Popen(["ssh", "-N", "-L", "127.0.0.1:47021:127.0.0.1:47021",
+                                  "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes",
+                                  "-o", "ServerAliveInterval=3", "-o", "ServerAliveCountMax=3",
+                                  GR00T_HOST], stdin=subprocess.DEVNULL, stdout=log,
+                                 stderr=subprocess.STDOUT, start_new_session=True)
+                log.close()
+            return "Loading the selected GB300 GR00T checkpoint and connecting its tunnel; wait for the checkpoint and prompt to appear"
         existing = subprocess.run(["pgrep", "-f", "serve_act_policy.py --bind tcp://127.0.0.1:47020"],
                                   text=True, capture_output=True, timeout=2)
         if existing.returncode == 0:
