@@ -9,6 +9,7 @@ import argparse
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hmac
+import hashlib
 import json
 import math
 import os
@@ -48,6 +49,7 @@ PC2 = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "-J",
        "unitree@10.1.100.213", "unitree@192.168.123.162"]
 THOR = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "unitree@10.1.100.213"]
 RUNNER_BASE = "http://127.0.0.1:8091"
+CORRECTION_PROCESS = "^python -u h2_real/run_correction_policy.py"
 COLLECTOR_MARKER = "/tmp/h2_collect_dashboard_release"
 COLLECTOR_PROCESS = "^python -u teleop_hand_and_arm.py .*--collect"
 FSM_READ = """from unitree_sdk2py.core.channel import ChannelFactoryInitialize
@@ -289,6 +291,25 @@ class Dashboard:
         except (URLError, TimeoutError, OSError) as exc:
             raise RuntimeError("PC2 control page is unreachable") from exc
 
+    def correction_request(self, path, method="GET"):
+        """Reach the correction runner on PC2 loopback without exposing its token."""
+        code = ("import json,pathlib,sys,urllib.error,urllib.request\n"
+                "token=pathlib.Path.home().joinpath('.config/h2_act/web_token').read_text().strip()\n"
+                "req=urllib.request.Request('http://127.0.0.1:8093'+sys.argv[1],"
+                "method=sys.argv[2],headers={'X-Act-Token':token})\n"
+                "try:\n"
+                " r=urllib.request.urlopen(req,timeout=2); print(r.read().decode())\n"
+                "except urllib.error.HTTPError as e:\n"
+                " print(e.read().decode()); sys.exit(2)\n")
+        out = remote(PC2, "python3 -c " + shlex.quote(code) + " " + shlex.join([path, method]), timeout=7)
+        if out.returncode:
+            try:
+                detail = json.loads(out.stdout).get("error")
+            except ValueError:
+                detail = None
+            raise RuntimeError(detail or "PC2 correction control unavailable: " + (out.stderr or out.stdout).strip()[-200:])
+        return json.loads(out.stdout)
+
     def collector_request(self, cmd=None):
         """Use PC2 loopback so the collector token never reaches the browser."""
         code = ("import json,pathlib,sys,urllib.parse,urllib.request\n"
@@ -392,7 +413,7 @@ class Dashboard:
                   "camera": False, "hands": False, "inference": bool(server_info),
                   "selected_model": selected_model, "inference_info": server_info,
                   "gr00t_checkpoint": GR00T_MODEL, "gr00t_prompt": GR00T_PROMPT,
-                  "tunnel": False, "runner": None,
+                  "tunnel": False, "runner": None, "correction": None,
                   "record_dir": server_info.get("record_dir") if server_info else None,
                   "usb_present": False, "usb_mounted": False, "usb_device": None,
                   "usb_label": None, "usb_filesystem": None, "usb_size": None,
@@ -422,6 +443,12 @@ class Dashboard:
             except (RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired) as exc:
                 result["usb_error"] = str(exc)
             result["collector"] = self._collector_probe()
+            correction_process = remote(PC2, "pgrep -f " + shlex.quote(CORRECTION_PROCESS), timeout=6)
+            if correction_process.returncode == 0:
+                try:
+                    result["correction"] = self.correction_request("/api/status")
+                except RuntimeError as exc:
+                    result["correction"] = {"phase": "starting", "error": str(exc)}
             service = remote(PC2, "python3 -c 'import socket; s=socket.socket(); s.settimeout(.3); print(int(s.connect_ex((\"127.0.0.1\",8012))==0))'", timeout=6)
             result["pico_service"] = service.returncode == 0 and service.stdout.strip() == "1"
         fsm = pc2_python(FSM_READ, timeout=8) if result["pc2"] else None
@@ -453,6 +480,8 @@ class Dashboard:
             except RuntimeError:
                 pass
         if result["runner"] and result["runner"].get("phase") == "hold":
+            self.require_hand_reset()
+        if result["correction"] and result["correction"].get("phase") == "hold":
             self.require_hand_reset()
         if result["fsm"] == 0:
             with self.lock:
@@ -570,6 +599,9 @@ class Dashboard:
         runner = remote(PC2, "pgrep -f '^python -u h2_real/run_act_policy.py'", timeout=6)
         if runner.returncode == 0:
             raise RuntimeError("Park and exit the PC2 runner before resetting hands")
+        correction = remote(PC2, "pgrep -f " + shlex.quote(CORRECTION_PROCESS), timeout=6)
+        if correction.returncode == 0:
+            raise RuntimeError("Park and exit Model Correction before resetting hands")
         collector = remote(PC2, "pgrep -f '^python -u teleop_hand_and_arm.py .*--collect'", timeout=6)
         if collector.returncode == 0:
             raise RuntimeError("Park and release the data collector before resetting hands")
@@ -624,7 +656,7 @@ class Dashboard:
         if not self.ground_confirmed:
             raise RuntimeError("Confirm that both feet are firmly on the floor first")
         state = self.status(fresh=True)
-        if state.get("collector"):
+        if state.get("collector") or state.get("correction"):
             raise RuntimeError("Park and release the data collector before connecting the ACT runner")
         if self.hand_reset_required:
             raise RuntimeError("Park the HOLD runner and reset the hand service before reconnecting")
@@ -647,6 +679,103 @@ class Dashboard:
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout).strip()[-500:])
         return "Runner is starting with arms at the sides; wait for 'Ready to prepare'"
+
+    def _create_correction_dataset(self, state, settings):
+        if state.get("runner") or state.get("collector") or state.get("correction"):
+            raise RuntimeError("Park the active arm controller before creating a correction dataset")
+        if not state.get("usb_mounted") or not (state.get("collect_disk") or {}).get("writable"):
+            raise RuntimeError("Mount the thinkplus SSD on PC2 first")
+        name = (settings.get("correction_name") or "").strip()
+        goal = (settings.get("correction_goal") or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", name):
+            raise RuntimeError("Correction dataset name must use letters, digits, underscores, or hyphens")
+        if not goal or len(goal) > 200:
+            raise RuntimeError("Enter a correction task instruction up to 200 characters")
+        metadata = {"dataset": name, "kind": "policy_to_human_correction", "task_goal": goal,
+                    "created_at": datetime.now().astimezone().isoformat(),
+                    "operator": (settings.get("correction_operator") or "").strip()[:80],
+                    "model": self.selected_model}
+        code = ("import json,os,sys\n"
+                "mount,name,metadata=sys.argv[1:]\n"
+                "root=os.path.join(mount,'h2_corrections')\n"
+                "os.makedirs(root,exist_ok=True)\n"
+                "folder=os.path.join(root,name)\n"
+                "os.mkdir(folder)\n"
+                "with open(os.path.join(folder,'dataset.json'),'x') as f:json.dump(json.loads(metadata),f,indent=2)\n"
+                "print(folder)")
+        out = remote(PC2, "python3 -c " + shlex.quote(code) + " " +
+                     shlex.join([state["usb_mountpoint"], name, json.dumps(metadata)]), timeout=10)
+        if out.returncode:
+            raise RuntimeError((out.stderr or out.stdout).strip()[-300:] or "Correction dataset creation failed")
+        return "Created independent correction dataset: " + out.stdout.strip()
+
+    def _start_correction(self, state, settings):
+        if state.get("runner") or state.get("collector") or state.get("correction"):
+            raise RuntimeError("Park and release the other arm controller first")
+        if self.hand_reset_required:
+            raise RuntimeError("Reset the hand service after the previous HOLD before starting correction")
+        required = ("pc2", "camera", "hands", "inference", "tunnel", "pico_tunnel", "usb_mounted")
+        missing = [name for name in required if not state.get(name)]
+        if state.get("fsm") != 4 or not state.get("ground_confirmed") or missing:
+            raise RuntimeError("Need grounded FSM 4 and active " + ", ".join(missing or ["services"]))
+        disk = state.get("collect_disk") or {}
+        if disk.get("on_root") or not disk.get("writable") or disk.get("free_gb", 0) < 20:
+            raise RuntimeError("Correction capture needs at least 20 GB free on the mounted PC2 SSD")
+        name = (settings.get("correction_name") or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", name):
+            raise RuntimeError("Choose a valid correction dataset name")
+        dataset = state["usb_mountpoint"].rstrip("/") + "/h2_corrections/" + name
+        code = "import json,os,sys;p=sys.argv[1];m=json.load(open(os.path.join(p,'dataset.json')));print(json.dumps(m))"
+        check = remote(PC2, "python3 -c " + shlex.quote(code) + " " + shlex.quote(dataset), timeout=6)
+        if check.returncode:
+            raise RuntimeError("Create the correction dataset on the mounted SSD first")
+        metadata = json.loads(check.stdout)
+        if metadata.get("kind") != "policy_to_human_correction":
+            raise RuntimeError("Selected folder is not a correction dataset")
+        existing = remote(PC2, "pgrep -f '^python -u h2_real/run_act_policy.py|^python -u h2_real/run_correction_policy.py|^python -u teleop_hand_and_arm.py .*--collect'", timeout=6)
+        if existing.returncode == 0:
+            raise RuntimeError("Another PC2 arm controller is still running")
+        self._deploy_correction_source()
+        model = self.selected_model
+        argv = ["python", "-u", "h2_real/run_correction_policy.py", "--model", model,
+                "--server", f"tcp://127.0.0.1:{MODEL_PORTS[model]}",
+                "--dataset-dir", dataset, "--task-goal", metadata["task_goal"],
+                "--operator", metadata.get("operator", "")]
+        command = ("source ~/anaconda3/etc/profile.d/conda.sh && conda activate h2tele && "
+                   "cd ~/h2_teleop/xr_teleoperate/teleop && setsid -f " + shlex.join(argv) +
+                   " > /tmp/h2_correction_dashboard.log 2>&1 < /dev/null")
+        out = remote(PC2, "bash -lc " + shlex.quote(command), timeout=12)
+        if out.returncode:
+            raise RuntimeError((out.stderr or out.stdout).strip()[-500:])
+        return "Correction runner starting at side pose; PICO service should appear on port 8012"
+
+    @staticmethod
+    def _deploy_correction_source():
+        """Sync the exact reviewed files before launch; keep PC2's previous copies."""
+        root = HERE.parent / "Humanoid_VR_Teleop/xr_teleoperate/teleop"
+        names = ("h2_real/run_act_policy.py", "h2_real/act_web.py",
+                 "h2_real/run_correction_policy.py", "h2_real/correction_web.py",
+                 "televuer/src/televuer/televuer.py")
+        target_root = "/home/unitree/h2_teleop/xr_teleoperate/teleop"
+        for name in names:
+            source = root / name
+            target = target_root + "/" + name
+            if not source.is_file():
+                raise RuntimeError("Correction source missing: " + str(source))
+            backup = remote(PC2, "test ! -e " + target + " || cp -n " + target + " " +
+                            target + ".pre-correction.bak", timeout=6)
+            if backup.returncode:
+                raise RuntimeError("Could not back up PC2 source: " + name)
+            copy = subprocess.run(["scp", "-q", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4",
+                                   "-J", "unitree@10.1.100.213", str(source),
+                                   "unitree@192.168.123.162:" + target],
+                                  capture_output=True, text=True, timeout=15)
+            if copy.returncode:
+                raise RuntimeError("Could not sync " + name + ": " + copy.stderr.strip()[-200:])
+            remote_hash = remote(PC2, "sha256sum " + target, timeout=6)
+            local_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+            if remote_hash.returncode or not remote_hash.stdout.startswith(local_hash + " "):
+                raise RuntimeError("PC2 source checksum mismatch: " + name)
 
     def _mount_usb(self):
         usb = pc2_usb()
@@ -680,6 +809,9 @@ class Dashboard:
         collector = state.get("collector") or {}
         if collector.get("phase") in ("record", "align", "home_move"):
             raise RuntimeError("Finish the current episode or movement before reloading PICO VR")
+        correction = state.get("correction") or {}
+        if correction.get("phase") in ("preparing", "running", "intervention_align", "human_control", "parking"):
+            raise RuntimeError("HOLD and finish Model Correction before reloading PICO VR")
         if not state.get("pc2"):
             raise RuntimeError("PC2 is offline")
         if not state.get("pico_service"):
@@ -695,7 +827,7 @@ class Dashboard:
         return connect_usb_vr()
 
     def _create_dataset(self, state, settings):
-        if state.get("collector") or state.get("runner"):
+        if state.get("collector") or state.get("runner") or state.get("correction"):
             raise RuntimeError("Park the active controller before creating a dataset")
         task = (settings.get("task_name") or "").strip()
         goal = (settings.get("task_goal") or "").strip()
@@ -740,7 +872,7 @@ class Dashboard:
 
     def _start_collector(self, settings):
         state = self.status(fresh=True)
-        if state.get("runner") or state.get("collector"):
+        if state.get("runner") or state.get("collector") or state.get("correction"):
             raise RuntimeError("Park the current arm controller before starting data collection")
         if state.get("hand_reset_required"):
             raise RuntimeError("Reset the hand service after the previous ACT HOLD before collecting data")
@@ -773,7 +905,7 @@ class Dashboard:
             raise RuntimeError("Head pose outside H2 limits: pitch -25..43, yaw -45..45 degrees")
         head_pose = f"{pitch:g},{yaw:g}"
         # A previous parked process must never be silently released or replaced.
-        process = remote(PC2, "pgrep -f '^python -u teleop_hand_and_arm.py|^python -u h2_real/run_act_policy.py'", timeout=6)
+        process = remote(PC2, "pgrep -f '^python -u teleop_hand_and_arm.py|^python -u h2_real/run_act_policy.py|^python -u h2_real/run_correction_policy.py'", timeout=6)
         if process.returncode == 0:
             raise RuntimeError("Another PC2 arm controller is still running")
         mountpoint = state["usb_mountpoint"]
@@ -917,7 +1049,7 @@ class Dashboard:
             state = self.status(fresh=True)
             process = remote(PC2, "pgrep -f '^python -u h2_real/run_act_policy.py'", timeout=6)
             with self.lock:
-                if self.busy or state.get("runner") or state.get("collector") or process.returncode == 0:
+                if self.busy or state.get("runner") or state.get("collector") or state.get("correction") or process.returncode == 0:
                     raise RuntimeError("Park and release the active controller before changing models")
                 SELECTED_MODEL_FILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 SELECTED_MODEL_FILE.write_text(requested + "\n")
@@ -954,6 +1086,20 @@ class Dashboard:
                 raise
             finally:
                 self.invalidate()
+        if name.startswith("correction_") and name.removeprefix("correction_") in (
+                "prepare", "start", "intervene", "hold", "success", "failure", "discard", "park"):
+            command = name.removeprefix("correction_")
+            if command == "failure":
+                command = "failure"
+            if command in ("prepare", "start") and not self.ground_confirmed:
+                raise RuntimeError("Confirm both feet are firmly grounded first")
+            if command in ("prepare", "start", "success", "failure", "discard", "park"):
+                self.require_checks(checks, ("correction_grounded", "correction_arms", "correction_hands", "correction_estop"))
+            if command == "start":
+                self.require_checks(checks, ("correction_video_verified",))
+            result = self.correction_request("/api/" + command, "POST")
+            self.invalidate()
+            return {"message": "Correction " + command + " accepted · " + result.get("phase", "")}
         with self.lock:
             if self.busy:
                 raise RuntimeError("Another setup step is still running")
@@ -964,7 +1110,7 @@ class Dashboard:
             state = self.status(fresh=True)
             if name == "enter_damp":
                 self.require_checks(checks, ("feet_clear", "rope_loaded", "estop"))
-                if state.get("runner"):
+                if state.get("runner") or state.get("collector") or state.get("correction"):
                     raise RuntimeError("Park and stop the current runner first")
                 message = self.transition_fsm(0, 1, 2)
                 self.lift_confirmed = True
@@ -998,6 +1144,11 @@ class Dashboard:
                 message = self._start_tunnels()
             elif name == "start_runner":
                 message = self._start_runner()
+            elif name == "create_correction_dataset":
+                message = self._create_correction_dataset(state, settings)
+            elif name == "start_correction":
+                self.require_checks(checks, ("correction_grounded", "correction_arms", "correction_hands", "correction_estop"))
+                message = self._start_correction(state, settings)
             elif name == "mount_usb":
                 if not state.get("pc2"):
                     raise RuntimeError("PC2 is offline")

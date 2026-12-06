@@ -1,6 +1,6 @@
 # Web console: buttons and state transitions
 
-Start on parklab with `./start_dashboard.sh`, then open the URL printed in that terminal. The page is English, has a shared H2 preparation panel, a **Model Evaluation** tab and a separate **Data Collection** tab. Live status refreshes automatically; **Recheck status** requests another read. The strip at the top records H2 motor case/winding temperatures and voltage, and can download that day's JSONL log. An unavailable or stale temperature is not a safe reading.
+Start on parklab with `./start_dashboard.sh`, then open the URL printed in that terminal. The English page has shared H2 preparation plus independent **Model Evaluation**, **Data Collection**, and **Model Correction** tabs. Live status refreshes automatically; **Recheck status** requests another read. The strip at the top records H2 motor case/winding temperatures and voltage, and can download that day's JSONL log. An unavailable or stale temperature is not a safe reading.
 
 The dashboard talks to PC2 and Thor through SSH. A button reports that a request was accepted; confirm completion in the state chip and by looking at the real robot. If a command fails, the feedback message explains the rejected prerequisite or unavailable service. Keep the physical E-stop staffed throughout motion.
 
@@ -31,15 +31,22 @@ With the physical checks satisfied, **Move to collection A pose** moves the arms
 
 **Park collector · keep arms enabled** moves to the side and leaves control active. **Release arm control after suspension** releases it only after H2 is fully off the floor, the rope is taking the load and the E-stop is staffed. Do not use the policy HOLD button while collecting; it controls the policy runner only. If the collector reports a fault, stop collection and inspect the PC2 log and robot before another command.
 
+## Model Correction
+
+This tab starts a single PC2 runner that owns both the selected ACT/GR00T policy and PICO teleoperation. Use shared H2 preparation, choose and load a model, mount the PC2 SSD, create a new dataset in `h2_corrections/<name>`, connect PICO, then connect the correction runner. Verify live video in both eyes and fresh controller tracking before moving to A pose and starting the autonomous policy. The runner records the policy prefix and the human correction with separate `source` tags.
+
+Press **left X on PICO** or **Intervene now** when the policy starts to make a mistake. Policy output freezes immediately. Align both controller wrists to the robot wrists; when each is within 6 cm and 40° for 0.3 seconds, human IK blends in. **Right A** saves success, **right B** saves failure, and holding **left Y** for a second discards the episode. The same labels are available in the web page. After saving, the runner latches HOLD. Confirm the scene, Park, and reset hands before reconnecting. The physical E-stop remains staffed. See [CORRECTION_GUIDE.md](../h2_train/CORRECTION_GUIDE.md) for data conversion and troubleshooting. This is offline imitation learning; the tab does not fine-tune a model during operation.
+
 ## Local addresses and logs
 
 | Item | Current location |
 | --- | --- |
 | Operator console | URL printed by `start_dashboard.sh` on parklab; loopback port 8092 |
 | Policy runner web service | PC2 loopback port 8091, token kept on PC2; available only while the runner is active |
+| Correction runner web service | PC2 loopback port 8093, token kept on PC2; available only while correction is active |
 | Collector web service | PC2 loopback port 8090, token kept on PC2 |
 | PICO Vuer | PC2 port 8012 through parklab tunnel; HTTPS/WSS |
-| Dashboard/runner logs | `/tmp/h2_act_*dashboard.log`, `/tmp/h2_collect_dashboard.log` |
+| Dashboard/runner logs | `/tmp/h2_act_*dashboard.log`, `/tmp/h2_collect_dashboard.log`, `/tmp/h2_correction_dashboard.log` |
 | Temperature log | `h2_train/runs/h2_temperature_logs/YYYY-MM-DD.jsonl` |
 
 Access tokens are generated locally and must not be committed. The browser URL displayed in an active session is a secret.

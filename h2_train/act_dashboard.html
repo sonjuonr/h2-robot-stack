@@ -90,7 +90,7 @@
   .collectstats { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin:12px 0; }
   .collectstats div { border:1px solid var(--edge); border-radius:9px; padding:9px; background:#0a1422; }
   .collectstats small { display:block; color:var(--muted); } .collectstats strong { font-size:1.05rem; }
-  .mode-tabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:0 0 17px; }
+  .mode-tabs { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:0 0 17px; }
   .mode-tabs button { text-align:left; font-size:1rem; min-height:60px; border-radius:12px; background:#152237; }
   .mode-tabs button[aria-selected="true"] { border-color:var(--blue); background:#214772; box-shadow:inset 0 -3px var(--blue); }
   .setup { border:1px solid var(--edge); border-radius:16px; padding:0 14px 14px; margin-bottom:22px; background:#0c1523; }
@@ -110,7 +110,7 @@
   .fixed span { color:var(--muted); font-size:.8rem; line-height:1.35; }
   @media(max-width:780px) { header{display:block} .live{margin-top:15px;width:max-content} .overview{grid-template-columns:1fr 1fr}
     .layout{grid-template-columns:1fr} .card.wide{grid-column:auto} .timeline{grid-template-columns:repeat(3,1fr)}
-    .data-timeline{grid-template-columns:repeat(2,1fr)}
+    .data-timeline{grid-template-columns:repeat(2,1fr)} .mode-tabs{grid-template-columns:1fr}
     .fields{grid-template-columns:1fr} .collectstats{grid-template-columns:1fr 1fr}
     .fixed button{flex:0 0 145px} main{padding-bottom:140px}
     .temp-summary{grid-template-columns:1fr} .temp-detail{grid-template-columns:1fr} }
@@ -118,7 +118,7 @@
 <main>
   <header>
     <div><div class="eyebrow">H2 · Operator console</div><h1>H2 control and data</h1>
-      <p class="sub">Choose a workflow below. Both use the same H2 hardware preparation; model evaluation and raw demonstration collection have separate controls and storage.</p></div>
+      <p class="sub">Choose a workflow below. All three share H2 preparation and have separate arm control and storage.</p></div>
     <div id="connection" class="live"><span class="dot"></span><span>Checking systems…</span></div>
   </header>
   <section class="telemetry" aria-label="H2 motor temperature log">
@@ -146,6 +146,7 @@
   <nav class="mode-tabs" role="tablist" aria-label="Operator workflow">
     <button id="tab-act" type="button" role="tab" aria-selected="true" aria-controls="act-workspace">Model Evaluation</button>
     <button id="tab-data" type="button" role="tab" aria-selected="false" aria-controls="data-workspace">Data Collection</button>
+    <button id="tab-correction" type="button" role="tab" aria-selected="false" aria-controls="correction-workspace">Model Correction</button>
   </nav>
   <details id="shared-setup" class="setup" open>
     <summary>Shared H2 preparation <span id="setup-summary">Checking hardware…</span></summary>
@@ -318,6 +319,78 @@
     </section>
     </div>
   </section>
+  <section id="correction-workspace" class="workspace" role="tabpanel" aria-labelledby="tab-correction" hidden>
+    <div class="timeline data-timeline" aria-label="Correction workflow progress">
+      <div class="milestone" id="m-correction-hardware">1 · H2 &amp; sensors</div>
+      <div class="milestone" id="m-correction-model">2 · Model &amp; SSD</div>
+      <div class="milestone" id="m-correction-pico">3 · PICO</div>
+      <div class="milestone" id="m-correction-run">4 · Correct &amp; save</div>
+    </div>
+    <div class="layout">
+      <section class="card wide" aria-labelledby="correction-intro-title">
+        <div class="cardhead"><span class="num">1</span><div><h2 id="correction-intro-title">Human correction of autonomous policy</h2>
+          <p class="desc">The robot runs ACT or GR00T. PICO left X immediately takes over and holds the current arm position. After wrist alignment, the operator corrects the motion with both controllers. This saves imitation-learning data with policy and human frames; no reinforcement-learning update occurs here.</p></div></div>
+        <div class="state" id="correction-state">Checking correction runner</div>
+        <div class="control-feedback" id="correction-feedback" role="status">Use Shared H2 preparation above, then follow the steps below.</div>
+        <div class="collectstats">
+          <div><small>Dataset</small><strong id="correction-dataset-status">—</strong></div>
+          <div><small>Phase</small><strong id="correction-phase">—</strong></div>
+          <div><small>Policy frames</small><strong id="correction-policy-frames">—</strong></div>
+          <div><small>Human frames</small><strong id="correction-human-frames">—</strong></div>
+          <div><small>PICO tracking</small><strong id="correction-pico-status">—</strong></div>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="correction-model-title">
+        <div class="cardhead"><span class="num">2</span><div><h2 id="correction-model-title">Select and load the policy</h2>
+          <p class="desc">Choose the checkpoint, then start inference and connect its PC2 tunnel. The selected model is shared with Model Evaluation.</p></div></div>
+        <div class="actions"><select id="correction-model-choice" aria-label="Correction policy model"><option value="act">ACT</option><option value="gr00t">GR00T</option></select>
+          <button id="correction-select-model" type="button">Use selected model</button></div>
+        <div class="actions"><button id="correction-inference" data-action="start_inference" disabled>Load inference</button>
+          <button id="correction-tunnels" data-action="connect_tunnels" disabled>Connect model tunnel</button></div>
+        <p class="note" id="correction-model-detail">Checking model…</p>
+      </section>
+      <section class="card" aria-labelledby="correction-storage-title">
+        <div class="cardhead"><span class="num">3</span><div><h2 id="correction-storage-title">Mount SSD and create a correction dataset</h2>
+          <p class="desc">Correction episodes go to <code>h2_corrections/</code> on the PC2 thinkplus SSD, separate from raw demonstrations and inference trial videos.</p></div></div>
+        <div class="actions"><button id="correction-mount" data-action="mount_usb" disabled>Mount PC2 SSD</button></div>
+        <div class="fields"><label>Correction dataset name<input id="correction-name" maxlength="64" autocomplete="off" placeholder="coffee_box_corrections_01"></label>
+          <label>Operator<input id="correction-operator" maxlength="80" autocomplete="off" placeholder="Operator ID"></label>
+          <label class="widefield">Task instruction<input id="correction-goal" maxlength="200" autocomplete="off" value="Place the coffee bottle into the box."></label></div>
+        <div class="actions"><button id="correction-create" class="green" data-action="create_correction_dataset" disabled>Create new correction dataset</button></div>
+        <p class="note" id="correction-path">Mount the SSD before creating a dataset.</p>
+      </section>
+      <section class="card" aria-labelledby="correction-pico-title">
+        <div class="cardhead"><span class="num">4</span><div><h2 id="correction-pico-title">Connect PICO and correction runner</h2>
+          <p class="desc">Connect the tunnel first, start the correction runner at the side pose, then open the PICO VR page. Verify live video in both eyes.</p></div></div>
+        <div class="actions"><button id="correction-connect-pico" data-action="connect_pico" disabled>Connect PICO tunnel</button>
+          <button id="correction-connect" class="green" data-action="start_correction" disabled>Connect correction runner</button>
+          <button id="correction-open-pico" data-action="connect_pico_headset" disabled>Open PICO VR on USB headset</button></div>
+        <div class="checks"><label class="check"><input type="checkbox" id="correction_video_verified">Both PICO eyes show fresh live video without checkerboard or black screen</label></div>
+        <p class="note" id="correction-pico-detail">Waiting for PC2 PICO service.</p>
+      </section>
+      <section class="card wide" aria-labelledby="correction-control-title">
+        <div class="cardhead"><span class="num">5</span><div><h2 id="correction-control-title">Prepare, run, intervene, save</h2>
+          <p class="desc">Keep the physical E-stop with the on-site operator. PICO left X = immediate takeover; right A = save success; right B = save failure; hold left Y for 1 s = discard. HOLD always freezes arms and hands. Park after HOLD to release arm control.</p></div></div>
+        <div class="checks">
+          <label class="check"><input type="checkbox" id="correction_grounded">Both feet are stable; safety rope remains attached</label>
+          <label class="check"><input type="checkbox" id="correction_arms">Arm paths to A and the side pose are clear</label>
+          <label class="check"><input type="checkbox" id="correction_hands">Hands are clear, or any held object is supported</label>
+          <label class="check"><input type="checkbox" id="correction_estop">An on-site person holds the physical E-stop</label>
+        </div>
+        <div class="operations">
+          <button id="correction-prepare" data-action="correction_prepare" disabled>Move arms to A pose</button>
+          <button id="correction-start" class="green" data-action="correction_start" disabled>Start autonomous policy + recording</button>
+          <button id="correction-intervene" class="amber big" data-action="correction_intervene" disabled>Intervene now · PICO X</button>
+          <button id="correction-hold" class="red big" data-action="correction_hold" disabled>HOLD arms and hands</button>
+          <button id="correction-success" class="green" data-action="correction_success" disabled>Save correction · success (A)</button>
+          <button id="correction-failure" class="amber" data-action="correction_failure" disabled>Save correction · failure (B)</button>
+          <button id="correction-discard" class="secondary" data-action="correction_discard" disabled>Discard correction (hold Y)</button>
+          <button id="correction-park" class="secondary" data-action="correction_park" disabled>Park arms and release control</button>
+        </div>
+        <p class="note" id="correction-align">The robot holds position after X until the operator aligns both PICO wrists within 6 cm and 40° for 0.3 s. Human control then blends in over 0.6 s. If tracking is lost, the runner enters HOLD.</p>
+      </section>
+    </div>
+  </section>
   <div id="message" role="status">Checking live systems…</div>
 </main>
 <div class="fixed"><div class="inner"><button id="fixed-hold" class="red big" disabled>HOLD</button>
@@ -376,16 +449,16 @@ const collectPhases = {starting:'Collector connected · waiting for A pose',home
   home:'Ready · reset scene, then start episode',align:'Aligning wrists · recording starts automatically',
   record:'Recording episode',parked:'Parked · arms enabled; release only after suspension',
   fault:'Collector park failed · inspect the robot and PC2 log'};
-let current = null, working = false, firstPaint = true, previousPhase = null;
-let activeTab = ['#data','#collection'].includes(location.hash)?'data':'act';
+let current = null, working = false, firstPaint = true, previousPhase = null, createdCorrectionName = null;
+let activeTab = location.hash==='#correction'?'correction':['#data','#collection'].includes(location.hash)?'data':'act';
 function selectTab(mode, updateUrl=true) {
   activeTab=mode; document.body.dataset.mode=mode;
-  for(const name of ['act','data']) {
+  for(const name of ['act','data','correction']) {
     const chosen=name===mode, tab=$('tab-'+name), panel=$(name+'-workspace');
     tab.setAttribute('aria-selected',String(chosen)); tab.tabIndex=chosen?0:-1;
     panel.hidden=!chosen;
   }
-  $('recording-label').textContent=mode==='data'?'Data collection':`${(current?.selected_model||'act').toUpperCase()} trial`;
+  $('recording-label').textContent=mode==='data'?'Data collection':mode==='correction'?'Correction capture':`${(current?.selected_model||'act').toUpperCase()} trial`;
   if(updateUrl) history.replaceState(null,'',location.pathname+location.search+'#'+mode);
   if(current) {
     paint(current);
@@ -395,7 +468,7 @@ function selectTab(mode, updateUrl=true) {
 function chip(id,text,kind='') { const el=$(id); el.textContent=text; el.className='state '+kind; }
 function metric(id,text,kind='') { const el=$(id); el.textContent=text; el.className=kind; }
 function message(text,error=false) { $('message').textContent=text; $('message').classList.toggle('error',error);
-  $(activeTab==='data'?'collection-feedback':'control-feedback').textContent=text; }
+  $(activeTab==='data'?'collection-feedback':activeTab==='correction'?'correction-feedback':'control-feedback').textContent=text; }
 async function api(path,method='GET',payload) {
   const response=await fetch(path,{method,headers:{'X-Act-Token':token,'Content-Type':'application/json'},
     body:payload?JSON.stringify(payload):undefined,cache:'no-store'});
@@ -404,23 +477,28 @@ async function api(path,method='GET',payload) {
 function checks() { return Object.fromEntries(['feet_clear','rope_loaded','estop','feet_planted','rope_slack','estop_ground']
   .concat(['hands_clear','recovery_grounded','recovery_arms','recovery_hands','recovery_estop','recovery_parked',
            'collect_grounded','collect_arms','collect_hands','collect_estop','pico_video_verified',
-           'release_feet_clear','release_rope_loaded','release_estop'])
+           'release_feet_clear','release_rope_loaded','release_estop',
+           'correction_grounded','correction_arms','correction_hands','correction_estop','correction_video_verified'])
   .map(id=>[id,$(id).checked])); }
 function paint(s) {
   current=s; const fsm=s.fsm, r=s.runner, phase=r?.phase; const active=Boolean(r);
+  const c=s.correction, correctionActive=Boolean(c), correctionPhase=c?.phase;
   const model=s.selected_model||'act', modelName=model.toUpperCase();
   if($('model-choice').dataset.current!==model) {
     $('model-choice').value=model; $('model-choice').dataset.current=model;
+  }
+  if($('correction-model-choice').dataset.current!==model) {
+    $('correction-model-choice').value=model; $('correction-model-choice').dataset.current=model;
   }
   $('model-feedback').textContent=model==='gr00t'?
     (s.inference?`GR00T checkpoint: ${s.inference_info?.model||'connected'} · prompt: “${s.inference_info?.prompt||s.gr00t_prompt}” · recording: ${s.inference_info?.record_dir||'unavailable'}`:
       `GR00T checkpoint: ${s.gr00t_checkpoint} · prompt: “${s.gr00t_prompt}” · click Load GB300 inference. Runner start stays blocked until this exact model responds.`):
     (s.inference?`ACT checkpoint: ${s.inference_info?.model||'connected'}`:'ACT checkpoint is not loaded.');
   $('inference').textContent=model==='gr00t'?'Load GB300 inference':'Start ACT inference';
-  $('recording-label').textContent=activeTab==='data'?'Data collection':`${modelName} trial`;
+  $('recording-label').textContent=activeTab==='data'?'Data collection':activeTab==='correction'?'Correction capture':`${modelName} trial`;
   const collector=s.collector, cp=collector?.phase, cs=collector?.session, collecting=Boolean(collector);
   const recovering=Boolean(s.busy&&s.busy.startsWith('Return to A'));
-  document.body.dataset.actActive=String(active||recovering);
+  document.body.dataset.actActive=String(active||recovering||correctionActive);
   if(phase==='hold'&&previousPhase!=='hold') {
     ['recovery_grounded','recovery_arms','recovery_hands','recovery_estop','recovery_parked'].forEach(id=>$(id).checked=false);
   }
@@ -428,14 +506,15 @@ function paint(s) {
   $('connection').className='live '+(s.pc2&&s.thor?'ok':'bad');
   $('connection').lastElementChild.textContent=s.pc2&&s.thor?'PC2 + Thor connected':'Connection needs attention';
   metric('fsm',names[fsm]||(s.pc2?'FSM unavailable':'H2 / PC2 offline'),fsm===4?'good':'warn');
-  metric('runner',collecting?(collectPhases[cp]||cp):phase==='hold'&&r?.hold_reason?`${(r.model||model).toUpperCase()} HOLD · ${r.hold_reason}`:
-    phases[phase]||(active?phase:'Available'),collecting||active&&phase!=='hold'?'good':'warn');
+  metric('runner',!s.pc2?'PC2 offline':correctionActive?`Correction · ${correctionPhase||'starting'}`:collecting?(collectPhases[cp]||cp):phase==='hold'&&r?.hold_reason?`${(r.model||model).toUpperCase()} HOLD · ${r.hold_reason}`:
+    phases[phase]||(active?phase:'Available'),correctionActive&&correctionPhase!=='hold'||collecting||active&&phase!=='hold'?'good':'warn');
   metric('sensors',s.camera&&s.hands?'Cameras + hands ready':`${s.camera?'Camera ready':'Camera off'} · ${s.hands?'Hands ready':'Hands off'}`,
     s.camera&&s.hands?'good':'warn');
-  metric('recording',activeTab==='data'?(cp==='record'?`REC #${(cs?.episode??-1)+1}`:
+  metric('recording',activeTab==='correction'?(correctionActive?`${c.frames||0} frames · ${c.human_frames||0} human`:'Not recording'):
+    activeTab==='data'?(cp==='record'?`REC #${(cs?.episode??-1)+1}`:
     collecting?collectPhases[cp]||cp:'Not recording'):
     r?.record_dir?'Trial logging enabled':s.inference?'Inference server online':'Inference server offline',
-    (activeTab==='data'?cp==='record':Boolean(r?.record_dir))?'good':'warn');
+    (activeTab==='correction'?correctionActive&&['running','human_control'].includes(correctionPhase):activeTab==='data'?cp==='record':Boolean(r?.record_dir))?'good':'warn');
   chip('power-state',s.pc2?`PC2 online · ${names[fsm]||'FSM unknown'}`:'Waiting for PC2',s.pc2?'good':'warn');
   chip('stand-state',fsm===4?(s.ground_confirmed?'FSM 4 · Grounded confirmed':'FSM 4 · Awaiting grounded check'):
     fsm===1?'Damp verified · Suspended':'Waiting for Damp',fsm===4&&s.ground_confirmed?'good':'warn');
@@ -448,7 +527,7 @@ function paint(s) {
   if(firstPaint) $('shared-setup').open=!setupReady;
   chip('compute-state',s.inference&&s.tunnel?'Inference + tunnel ready':`${s.inference?'Inference ready':'Inference off'} · ${s.tunnel?'Tunnel ready':'Tunnel off'}`,
     s.inference&&s.tunnel?'good':'warn');
-  chip('runner-state',active?phases[phase]||phase:collecting?'Data collector owns arm control':
+  chip('runner-state',active?phases[phase]||phase:correctionActive?'Model Correction owns arm control':collecting?'Data collector owns arm control':
     s.hand_reset_required?'Reset hand service before reconnecting':'Runner not connected',active&&phase!=='hold'?'good':'warn');
   chip('trial-state',phase==='hold'&&r?.hold_reason?`HOLD · ${r.hold_reason}`:
     active?phases[phase]||phase:'Waiting for runner',phase==='ready'||phase==='running'?'good':phase==='hold'?'warn':'');
@@ -460,7 +539,7 @@ function paint(s) {
   const usbDevice=/^\/dev\/[a-zA-Z0-9]+$/.test(s.usb_device||'')?s.usb_device:'/dev/sda2';
   $('usb-command').textContent=`ssh -tt -J unitree@10.1.100.213 unitree@192.168.123.162 'mkdir -p ~/act_usb && sudo mount -t exfat -o uid=1000,gid=1000 ${usbDevice} ~/act_usb'`;
   $('record-path').textContent=r?.record_dir?`Recording directory: ${r.record_dir}`:'';
-  chip('collection-state',collecting?(collectPhases[cp]||cp):active?`${(r.model||model).toUpperCase()} runner owns arm control`:'Collector not connected',
+  chip('collection-state',collecting?(collectPhases[cp]||cp):correctionActive?'Model Correction owns arm control':active?`${(r.model||model).toUpperCase()} runner owns arm control`:'Collector not connected',
     cp==='home'||cp==='record'?'good':cp==='parked'||active?'warn':'');
   $('collect-prereqs').textContent=`PICO tunnel ${s.pico_tunnel?'connected':'not connected'} · USB ${s.usb_mounted?'mounted':'not mounted'} · `+
     `hands ${s.hands?'online':'offline'}${s.hand_reset_required?' (reset required after policy HOLD)':''} · `+
@@ -491,22 +570,22 @@ function paint(s) {
     'Enter a task name and goal, mount the USB drive, then connect the collector.';
   const physicalLift=$('feet_clear').checked&&$('rope_loaded').checked&&$('estop').checked;
   const physicalGround=$('feet_planted').checked&&$('rope_slack').checked&&$('estop_ground').checked;
-  $('damp').disabled=working||fsm!==0||!physicalLift||active;
+  $('damp').disabled=working||fsm!==0||!physicalLift||active||collecting||correctionActive;
   $('standup').disabled=working||fsm!==1||!physicalLift;
   $('grounded').disabled=working||fsm!==4||!physicalGround||s.ground_confirmed;
   $('camera').disabled=working||!s.thor_initialized||s.camera;
   $('hands').disabled=working||!s.thor_initialized||s.hands;
-  $('reset-hands').disabled=working||active||!s.hands||!$('hands_clear').checked;
-  $('model-choice').disabled=working||active||collecting||recovering;
-  $('select-model').disabled=working||active||collecting||recovering||$('model-choice').value===model;
+  $('reset-hands').disabled=working||active||correctionActive||!s.hands||!$('hands_clear').checked;
+  $('model-choice').disabled=working||active||collecting||correctionActive||recovering;
+  $('select-model').disabled=working||active||collecting||correctionActive||recovering||$('model-choice').value===model;
   $('inference').disabled=working||s.inference;
   $('tunnels').disabled=working||!s.pc2||!s.inference||(s.tunnel&&Boolean(r));
   $('mount-usb').disabled=working||!s.pc2||!s.usb_present||s.usb_mounted;
-  $('connect-runner').disabled=working||recovering||active||collecting||s.hand_reset_required||fsm!==4||!s.ground_confirmed||!s.camera||!s.hands||!s.inference||!s.tunnel;
+  $('connect-runner').disabled=working||recovering||active||collecting||correctionActive||s.hand_reset_required||fsm!==4||!s.ground_confirmed||!s.camera||!s.hands||!s.inference||!s.tunnel;
   $('prepare').disabled=working||recovering||!s.ground_confirmed||phase!=='waiting_prepare';
   $('start').disabled=working||recovering||!s.ground_confirmed||phase!=='ready';
   $('hold').disabled=(!active&&!recovering)||phase==='hold'||phase==='parking';
-  $('fixed-hold').disabled=$('hold').disabled;
+  $('fixed-hold').disabled=correctionActive?!['initializing','waiting_prepare','preparing','ready','running','intervention_align','human_control'].includes(correctionPhase):$('hold').disabled;
   $('fixed-safety').textContent=collecting?'Data collection uses PICO teleoperation. This policy HOLD button is unavailable; the on-site operator must retain the physical E-stop.':
     'Software HOLD keeps the arms and hands enabled at their current position. Keep the on-site physical E-stop operator in place.';
   $('return-a').disabled=working||recovering||!(phase==='hold'&&['web button','keyboard','SIGINT'].includes(r?.hold_reason)
@@ -515,9 +594,9 @@ function paint(s) {
   const collectChecks=['collect_grounded','collect_arms','collect_hands','collect_estop'].every(id=>$(id).checked);
   $('connect-pico').disabled=working||s.pico_tunnel;
   $('connect-pico-headset').disabled=working||!s.pc2||!s.pico_service||!pico.usb_connected||cp==='record'||cp==='align'||cp==='home_move';
-  $('create-dataset').disabled=working||active||collecting||!(s.local_usb?.writable||(s.usb_mounted&&s.collect_disk?.writable&&!s.collect_disk?.on_root))||
+  $('create-dataset').disabled=working||active||collecting||correctionActive||!(s.local_usb?.writable||(s.usb_mounted&&s.collect_disk?.writable&&!s.collect_disk?.on_root))||
     !$('collect-task').value.trim()||!$('collect-goal').value.trim();
-  $('start-collector').disabled=working||active||collecting||s.hand_reset_required||fsm!==4||!s.ground_confirmed||!s.camera||!s.hands||!s.pico_tunnel||
+  $('start-collector').disabled=working||active||collecting||correctionActive||s.hand_reset_required||fsm!==4||!s.ground_confirmed||!s.camera||!s.hands||!s.pico_tunnel||
     !s.usb_mounted||!s.collect_disk?.writable||s.collect_disk?.on_root||s.collect_disk?.free_gb<20||
     !collectChecks||!$('collect-task').value.trim()||!$('collect-goal').value.trim();
   $('collector-move-a').disabled=working||cp!=='starting'||!collectChecks;
@@ -530,6 +609,66 @@ function paint(s) {
   $('collect-mark').disabled=working||cp!=='record';
   $('collect-park').disabled=working||!collectChecks||!collecting||cp==='record'||cp==='parked'||cp==='fault';
   $('collect-release').disabled=working||cp!=='parked'||!$('release_feet_clear').checked||!$('release_rope_loaded').checked||!$('release_estop').checked;
+  const correctionChecks=['correction_grounded','correction_arms','correction_hands','correction_estop'].every(id=>$(id).checked);
+  const correctionName=$('correction-name').value.trim(), correctionGoal=$('correction-goal').value.trim();
+  const correctionPhases={starting:'Starting on PC2',initializing:'Initializing arm control',
+    waiting_prepare:'At sides · ready for A pose',preparing:'Moving to A pose',ready:'A pose ready · policy stopped',
+    running:'Autonomous policy running',intervention_align:'Policy stopped · align PICO wrists',
+    human_control:'Human correction active · recording',hold:'HOLD · arms and hands enabled',parking:'Parking arms'};
+  chip('correction-state',correctionActive?(correctionPhases[correctionPhase]||correctionPhase):
+    !s.pc2?'PC2 offline · reconnect before correction':active?'Model Evaluation owns arm control':collecting?'Data Collection owns arm control':
+    s.hand_reset_required?'Reset hands after prior HOLD':'Correction runner not connected',
+    correctionActive&&correctionPhase!=='hold'?'good':'warn');
+  $('correction-phase').textContent=correctionActive?correctionPhase:'—';
+  $('correction-policy-frames').textContent=correctionActive?Math.max(0,(c.frames||0)-(c.human_frames||0)):'—';
+  $('correction-human-frames').textContent=correctionActive?c.human_frames||0:'—';
+  $('correction-pico-status').textContent=correctionActive?(c.pico_fresh?'Fresh':`Stale ${c.pico_age_ms??'—'} ms`):'—';
+  $('correction-dataset-status').textContent=correctionActive?`#${(c.episode??-1)+1}`:createdCorrectionName===correctionName?'Created':'—';
+  $('correction-model-detail').textContent=s.inference?
+    `${modelName} ready · ${s.inference_info?.model||'checkpoint connected'} · ${s.inference_info?.prompt||s.gr00t_prompt||''}`:
+    `${modelName} inference offline · load the selected model before starting correction.`;
+  $('correction-inference').textContent=model==='gr00t'?'Load GB300 inference':'Start ACT inference';
+  $('correction-path').textContent=s.usb_mounted?
+    `PC2 SSD: ${s.usb_mountpoint}/h2_corrections/${correctionName||'<dataset name>'} · ${s.collect_disk?.free_gb??'—'} GB free`:
+    'Mount the thinkplus SSD on PC2 before creating a correction dataset.';
+  $('correction-pico-detail').textContent=`Tunnel ${s.pico_tunnel?'ready':'offline'} · PC2 PICO service ${s.pico_service?'online':'offline'} · USB headset ${pico.usb_connected?'connected':'not detected'} · VR ${pico.vr_activity?'active':'not verified'}.`;
+  $('correction-align').textContent=correctionPhase==='intervention_align'&&c.align?
+    `Align wrists to robot: left ${c.align[0]} cm / ${c.align[1]}°, right ${c.align[2]} cm / ${c.align[3]}°. Need both <6 cm and <40° for 0.3 s; policy output is frozen.`:
+    'After PICO X, policy output is frozen. Align both wrists within 6 cm and 40° for 0.3 s; human control blends in over 0.6 s.';
+  $('correction-feedback').textContent=correctionPhase==='hold'?`HOLD · ${c.hold_reason||'operator'} · verify the scene before Park.`:
+    correctionPhase==='human_control'?`Human control active · ${c.human_frames||0} correction frames recorded. PICO A/B saves a label.`:
+    correctionPhase==='intervention_align'?'Policy stopped; keep the controllers near the robot wrists until aligned.':
+    correctionPhase==='running'?'Policy active; press PICO left X or Intervene now at the first mistake.':
+    correctionActive?(correctionPhases[correctionPhase]||'Starting on PC2'):
+    active||collecting?'Finish the active workflow before Model Correction.':
+    'Follow Shared H2 preparation, load a model, create a correction dataset, and connect PICO.';
+  $('correction-model-choice').disabled=working||active||collecting||correctionActive;
+  $('correction-select-model').disabled=working||active||collecting||correctionActive||$('correction-model-choice').value===model;
+  $('correction-inference').disabled=working||s.inference;
+  $('correction-tunnels').disabled=working||!s.pc2||!s.inference||s.tunnel;
+  $('correction-mount').disabled=working||!s.pc2||!s.usb_present||s.usb_mounted;
+  $('correction-create').disabled=working||active||collecting||correctionActive||!s.usb_mounted||
+    !s.collect_disk?.writable||s.collect_disk?.on_root||!correctionName||!correctionGoal;
+  $('correction-connect-pico').disabled=working||!s.pc2||s.pico_tunnel;
+  $('correction-connect').disabled=working||active||collecting||correctionActive||s.hand_reset_required||
+    !sharedReady||!s.inference||!s.tunnel||!s.pico_tunnel||!s.usb_mounted||
+    !s.collect_disk?.writable||s.collect_disk?.on_root||s.collect_disk?.free_gb<20||!correctionChecks||!correctionName;
+  $('correction-open-pico').disabled=working||!s.pico_service||!pico.usb_connected||
+    ['preparing','running','intervention_align','human_control','parking'].includes(correctionPhase);
+  $('correction-prepare').disabled=working||correctionPhase!=='waiting_prepare'||!correctionChecks;
+  $('correction-start').disabled=working||correctionPhase!=='ready'||!correctionChecks||
+    !s.pico_tunnel||!s.pico_service||!c?.pico_fresh||!$('correction_video_verified').checked;
+  $('correction-intervene').disabled=correctionPhase!=='running';
+  $('correction-hold').disabled=!correctionActive||['hold','parking'].includes(correctionPhase);
+  for(const id of ['correction-success','correction-failure','correction-discard'])
+    $(id).disabled=working||correctionPhase!=='human_control'||!correctionChecks;
+  $('correction-park').disabled=working||correctionPhase!=='hold'||!correctionChecks;
+  const correctionDone=[sharedReady,s.inference&&s.tunnel&&s.usb_mounted,
+    s.pico_tunnel&&s.pico_service&&Boolean(c?.pico_fresh),['running','intervention_align','human_control','hold'].includes(correctionPhase)];
+  ['hardware','model','pico','run'].forEach((id,i)=>{
+    $('m-correction-'+id).className='milestone '+(correctionDone[i]?'done':
+      !correctionDone[i]&&correctionDone.slice(0,i).every(Boolean)?'current':'');
+  });
   const last=s.last_action;
   $('control-feedback').textContent=recovering?s.busy:
     phase==='parking'?'Park command received · arms moving toward the side pose.':
@@ -551,50 +690,65 @@ function paint(s) {
   ['hardware','storage','collector','episode'].forEach((id,i)=>{
     $('m-data-'+id).className='milestone '+(dataDone[i]?'done':!dataDone[i]&&dataDone.slice(0,i).every(Boolean)?'current':'');
   });
-  if(firstPaint) { message(activeTab==='data'?'Set up the collector, then record raw episodes.':
+  if(firstPaint) { message(activeTab==='correction'?'Set up H2, the model, SSD, and PICO for policy-to-human corrections.':
+    activeTab==='data'?'Set up the collector, then record raw episodes.':
     phase==='hold'&&r?.hold_reason?`HOLD latched: ${r.hold_reason}. Park when the on-site operator is ready.`:
     active?`Live ${modelName} runner: ${phases[phase]||phase}`:`Follow the ${modelName} steps to connect the runner.`,phase==='hold'); firstPaint=false; }
 }
 async function refresh() { try { paint(await api('/api/status')); } catch(e) { $('connection').className='live bad';
   $('connection').lastElementChild.textContent='Dashboard disconnected'; message(`Status error: ${e.message}`,true); } }
 async function act(name) {
-  if(working&&name!=='hold') return;
+  if(working&&!['hold','correction_hold','correction_intervene'].includes(name)) return;
   const motionChecks=['recovery_grounded','recovery_arms','recovery_hands','recovery_estop'];
   if(name==='return_a'&&!current?.runner) motionChecks.push('recovery_parked');
   if((name==='park'||name==='return_a')&&!motionChecks.every(id=>$(id).checked)) {
     message(`Before moving, confirm all ${motionChecks.length} applicable physical checks below.`,true); return;
   }
   if(name==='collector_discard'&&!confirm('Discard the current episode and return to A pose?')) return;
+  if(name==='correction_discard'&&!confirm('Discard this policy and human correction episode?')) return;
   if(name==='collector_force'&&!confirm('Skip wrist alignment and start recording immediately?')) return;
   if(name==='collector_release'&&!confirm('Both feet are suspended and the E-stop is staffed. Release arm control now?')) return;
-  if(name==='connect_pico_headset') $('pico_video_verified').checked=false;
-  const isHold=name==='hold'; if(!isHold) working=true; if(current) paint(current);
+  if(name==='connect_pico_headset') { $('pico_video_verified').checked=false; $('correction_video_verified').checked=false; }
+  const isImmediate=['hold','correction_hold','correction_intervene'].includes(name);
+  if(!isImmediate) working=true; if(current) paint(current);
   message(name==='park'?'Sending Park to PC2…':name==='return_a'?'Returning to A: parking, resetting hands, reconnecting, then moving to A…':`${name.replaceAll('_',' ')}…`);
   const settings={task_name:$('collect-task').value.trim(),task_goal:$('collect-goal').value.trim(),
-    model:$('model-choice').value,
+    model:activeTab==='correction'?$('correction-model-choice').value:$('model-choice').value,
     operator:$('collect-operator').value.trim(),station:$('collect-station').value.trim(),scene:$('collect-scene').value.trim(),
-    head_pose:$('collect-head-pose').value.trim()};
-  try { const out=await api('/api/action','POST',{action:name,checks:checks(),settings}); message(out.message); }
+    head_pose:$('collect-head-pose').value.trim(),
+    correction_name:$('correction-name').value.trim(),correction_goal:$('correction-goal').value.trim(),
+    correction_operator:$('correction-operator').value.trim()};
+  try { const out=await api('/api/action','POST',{action:name,checks:checks(),settings});
+    if(name==='create_correction_dataset') createdCorrectionName=settings.correction_name;
+    message(out.message); }
   catch(e) { message(e.message,true); }
-  finally { if(!isHold) working=false; await refresh(); }
+  finally { if(!isImmediate) working=false; await refresh(); }
 }
 document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>act(b.dataset.action)));
 $('select-model').addEventListener('click',()=>act('select_model'));
+$('correction-select-model').addEventListener('click',()=>act('select_model'));
 $('model-choice').addEventListener('change',()=>current&&paint(current));
+$('correction-model-choice').addEventListener('change',()=>current&&paint(current));
 ['feet_clear','rope_loaded','estop','feet_planted','rope_slack','estop_ground','hands_clear',
  'recovery_grounded','recovery_arms','recovery_hands','recovery_estop','recovery_parked',
  'collect_grounded','collect_arms','collect_hands','collect_estop','pico_video_verified',
- 'release_feet_clear','release_rope_loaded','release_estop']
+ 'release_feet_clear','release_rope_loaded','release_estop',
+ 'correction_grounded','correction_arms','correction_hands','correction_estop','correction_video_verified']
  .forEach(id=>$(id).addEventListener('change',()=>current&&paint(current)));
 ['collect-task','collect-goal','collect-operator','collect-station','collect-scene','collect-head-pose'].forEach(id=>
   $(id).addEventListener('input',()=>current&&paint(current)));
+['correction-name','correction-goal','correction-operator'].forEach(id=>
+  $(id).addEventListener('input',()=>{if(id==='correction-name') createdCorrectionName=null; current&&paint(current)}));
 $('tab-act').addEventListener('click',()=>selectTab('act'));
 $('tab-data').addEventListener('click',()=>selectTab('data'));
+$('tab-correction').addEventListener('click',()=>selectTab('correction'));
 document.querySelector('.mode-tabs').addEventListener('keydown',e=>{
   if(!['ArrowLeft','ArrowRight'].includes(e.key)) return;
-  e.preventDefault(); const next=activeTab==='act'?'data':'act'; selectTab(next); $('tab-'+next).focus();
+  e.preventDefault(); const tabs=['act','data','correction'];
+  const next=tabs[(tabs.indexOf(activeTab)+(e.key==='ArrowRight'?1:tabs.length-1))%tabs.length];
+  selectTab(next); $('tab-'+next).focus();
 });
-$('hold').addEventListener('click',()=>act('hold')); $('fixed-hold').addEventListener('click',()=>act('hold'));
+$('hold').addEventListener('click',()=>act('hold')); $('fixed-hold').addEventListener('click',()=>act(current?.correction?'correction_hold':'hold'));
 $('refresh').addEventListener('click',refresh);
 $('download-temperature-log').addEventListener('click',async()=>{
   try { const response=await fetch('/api/temperature/log',{headers:{'X-Act-Token':token},cache:'no-store'});

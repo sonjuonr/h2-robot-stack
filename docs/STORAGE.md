@@ -6,6 +6,7 @@ The GitHub repository contains **code and documentation only**. It excludes raw 
 | --- | --- | --- |
 | Raw collection episodes | PC2 mounted `thinkplus` SSD, `<mountpoint>/h2_data/<task_name>/episode_*/` | Source for later ACT/GROOT/other training |
 | Dataset metadata | `<mountpoint>/h2_data/<task_name>/dataset.json` | Task instruction and collection round metadata |
+| Policy correction episodes | PC2 mounted `thinkplus` SSD, `<mountpoint>/h2_corrections/<name>/episode_*/` | Policy prefix plus PICO correction; separate from raw demonstrations |
 | Local ACT checkpoint | `h2_train/runs/coffee_box_act_20261202/best_model/` | `serve_act_policy.py` and web ACT Evaluation |
 | ACT trial files | `h2_train/runs/coffee_box_act_20261202/live_trials/` | Local evaluation evidence |
 | GR00T checkpoint | GB300 `/data/h2_gr00t/runs/coffee_box_gr00t_n17_all127_3cam_20261204/checkpoint-2000/` | Selected three-camera checkpoint; source and weights stay separate |
@@ -15,6 +16,8 @@ The GitHub repository contains **code and documentation only**. It excludes raw 
 | PC2 collector token | `~/.config/h2_collect/token` on PC2 | Local collection web control; never commit |
 
 The console detects the `thinkplus` exFAT USB partition dynamically on PC2 and checks at least 20 GB free before it permits collecting. **Create new dataset folder** does not overwrite old data. If the SSD is attached to parklab, the button creates the folder there; move and mount that SSD on PC2 before collection. Do not unmount it during a recording. After finishing, flush pending writes and unmount it cleanly from the host holding it.
+
+The **Model Correction** tab creates its own dataset folder on the PC2 SSD. Conversion defaults to `--frame-source auto`, which exports human frames from correction episodes and all frames from ordinary PICO demonstrations. Keep the policy prefix in raw storage for review; see [CORRECTION_GUIDE.md](../h2_train/CORRECTION_GUIDE.md).
 
 To inspect and convert copied raw episodes on parklab:
 

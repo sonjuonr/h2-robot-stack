@@ -130,18 +130,17 @@ class PolicyClient:
             raise RuntimeError(f"Policy server preflight: {reply}")
         if reply.get("model_type", "act") != self.model:
             raise RuntimeError(f"Selected {self.model.upper()}, but inference server reports {reply.get('model_type', 'act').upper()}")
-        if self.model == "gr00t":
-            cameras = tuple(reply.get("cameras", ()))
-            if cameras not in (("head_left", "wrist_left"),
-                               ("head_left", "wrist_left", "wrist_right")):
-                raise RuntimeError(f"GR00T checkpoint cameras are unsupported: {cameras}")
-            self.cameras = cameras
+        cameras = tuple(reply.get("cameras", ("head_left", "wrist_left") if self.model == "act" else ()))
+        if cameras not in (("head_left", "wrist_left"),
+                           ("head_left", "wrist_left", "wrist_right")):
+            raise RuntimeError(f"Policy checkpoint cameras are unsupported: {cameras}")
+        self.cameras = cameras
         return reply
 
     def _request(self, state, head_jpeg, wrist_jpeg, right_jpeg=None, reset=False, prime=False):
         self.seq += 1
         if "wrist_right" in self.cameras and right_jpeg is None:
-            raise ValueError("GR00T requires the right wrist camera")
+            raise ValueError("Policy requires the right wrist camera")
         try:
             header = json.dumps({"seq": self.seq, "state": state.tolist(),
                                  "reset": reset, "prime": prime}).encode()
@@ -352,7 +351,7 @@ def main():
         server_info = policy.ping()
         needs_right = "wrist_right" in policy.cameras
         if needs_right and not config["right_wrist_camera"]["enable_zmq"]:
-            raise RuntimeError("GR00T checkpoint also needs the right wrist camera")
+            raise RuntimeError("Policy checkpoint also needs the right wrist camera")
         print(f"{args.model.upper()} server:", server_info["model"], flush=True)
         if args.require_recording and not server_info.get("record_dir"):
             raise RuntimeError("Selected policy server is not recording trials")

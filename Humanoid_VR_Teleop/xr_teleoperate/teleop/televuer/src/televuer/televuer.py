@@ -6,6 +6,7 @@ import asyncio
 import threading
 import cv2
 import os
+import time
 from pathlib import Path
 from typing import Literal
 
@@ -139,6 +140,7 @@ class TeleVuer:
         self.left_arm_pose_shared = Array('d', 16, lock=True)
         self.right_arm_pose_shared = Array('d', 16, lock=True)
         self.motion_data_ready_shared = Value('b', False, lock=True)
+        self.last_motion_event_shared = Value('d', 0.0, lock=True)
         if self.use_hand_tracking:
             self.left_hand_position_shared = Array('d', 75, lock=True)
             self.right_hand_position_shared = Array('d', 75, lock=True)
@@ -264,6 +266,8 @@ class TeleVuer:
             extract_controllers(right_controller, "right")
             with self.motion_data_ready_shared.get_lock():
                 self.motion_data_ready_shared.value = True
+            with self.last_motion_event_shared.get_lock():
+                self.last_motion_event_shared.value = time.monotonic()
         except:
             pass
 
@@ -312,6 +316,8 @@ class TeleVuer:
             extract_hands(right_hand, "right")
             with self.motion_data_ready_shared.get_lock():
                 self.motion_data_ready_shared.value = True
+            with self.last_motion_event_shared.get_lock():
+                self.last_motion_event_shared.value = time.monotonic()
 
         except:
             pass
@@ -874,3 +880,8 @@ class TeleVuer:
         """bool, whether at least one hand or controller motion data event has been received."""
         with self.motion_data_ready_shared.get_lock():
             return self.motion_data_ready_shared.value
+
+    @property
+    def last_motion_event(self):
+        with self.last_motion_event_shared.get_lock():
+            return self.last_motion_event_shared.value

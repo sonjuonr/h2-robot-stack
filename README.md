@@ -12,7 +12,7 @@ cd h2-robot-stack/h2_train && uv sync
 cd .. && ./start_dashboard.sh
 ```
 
-Open the tokenized loopback URL printed by the launcher. A fresh clone can operate the Data Collection page once PC2/Thor are deployed. Model Evaluation requires the selected ACT or GR00T checkpoint and its inference service.
+Open the tokenized loopback URL printed by the launcher. A fresh clone can operate the Data Collection page once PC2/Thor are deployed. Model Evaluation and Model Correction require the selected ACT or GR00T checkpoint and its inference service.
 
 ```text
 Humanoid_VR_Teleop/
@@ -33,12 +33,12 @@ experiments/
 start_dashboard.sh                 # Local web console launcher
 ```
 
-The dashboard runs on the **parklab computer**. PC2 sends H2 arm commands; Thor serves cameras and Sharpa hands. The web console has two independent tabs: **Model Evaluation** and **Data Collection**. Model Evaluation selects ACT or GR00T before connecting the runner. Data Collection produces raw episodes for later model training; it does not require either model checkpoint. The selected GB300 GR00T checkpoint is trained on 127 episodes with the head-left, left-wrist, and right-wrist cameras; its task prompt and launch steps are in [docs/MODELS.md](docs/MODELS.md).
+The dashboard runs on the **parklab computer**. PC2 sends H2 arm commands; Thor serves cameras and Sharpa hands. The web console has three independent tabs: **Model Evaluation**, **Data Collection**, and **Model Correction**. Model Evaluation selects ACT or GR00T before connecting the runner. Data Collection produces raw episodes for later model training; it does not require either model checkpoint. Model Correction records a policy attempt followed by a PICO operator correction for offline imitation learning; see [h2_train/CORRECTION_GUIDE.md](h2_train/CORRECTION_GUIDE.md). The selected GB300 GR00T checkpoint is trained on 127 episodes with the head-left, left-wrist, and right-wrist cameras; its task prompt and launch steps are in [docs/MODELS.md](docs/MODELS.md).
 
 `experiments/` preserves earlier H2 prototype code. It is not part of the live startup path; large Isaac, vendor and generated assets are not bundled.
 
 Raw/converted datasets, episode videos, model weights, trial outputs, logs, access tokens, certificates, machine environments, and the vendor camera bundle/Sharpa SDK are deliberately excluded. The three vendored Python components (`televuer`, `teleimager`, `dex-retargeting`) retain their own licenses in their source directories. The original upstream teleoperation code is under `Humanoid_VR_Teleop/xr_teleoperate/`; H2-specific changes are in that tree.
 
-> Real-robot operation requires an on-site operator, a staffed physical E-stop, and the safety conditions shown in the console. Web HOLD is a software command and is not an emergency stop. Do not run ACT and the data collector at the same time.
+> Real-robot operation requires an on-site operator, a staffed physical E-stop, and the safety conditions shown in the console. Web HOLD is a software command and is not an emergency stop. Run only one of Model Evaluation, Data Collection, and Model Correction at a time.
 
 The network addresses, hostnames, certificate locations, and SSD label reflect the current lab. Update them for another installation. This snapshot was packaged without commanding the robot; hardware startup must be verified on site.

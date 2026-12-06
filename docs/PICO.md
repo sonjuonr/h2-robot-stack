@@ -1,6 +1,6 @@
 # PICO connection and common failures
 
-The working route is **PICO → parklab → SSH tunnel through Thor → PC2 Vuer service on port 8012**. The PC2 collector starts the Vuer service; connecting a tunnel alone cannot display the current collector session. For USB, `adb reverse tcp:8012 tcp:8012` makes the page reachable as `https://localhost:8012/?ws=wss://localhost:8012`. For WiFi, the current lab URL uses `https://10.1.100.29:8012/?ws=wss://10.1.100.29:8012`; the certificate must cover that address.
+The working route is **PICO → parklab → SSH tunnel through Thor → PC2 Vuer service on port 8012**. The active PC2 collector or correction runner starts the Vuer service; connecting a tunnel alone cannot display the current session. For USB, `adb reverse tcp:8012 tcp:8012` makes the page reachable as `https://localhost:8012/?ws=wss://localhost:8012`. For WiFi, the current lab URL uses `https://10.1.100.29:8012/?ws=wss://10.1.100.29:8012`; the certificate must cover that address.
 
 ## Current web workflow
 
@@ -23,3 +23,5 @@ The manual tunnel is `THOR=unitree@10.1.100.213 bash Humanoid_VR_Teleop/xr_teleo
 | A/B buttons do not change episode state | Check that the collector is in `home`, `align` or `record` as appropriate, the PICO page is the current session, and controllers are connected. Confirm the state on the web console before assuming an episode was saved. |
 
 PICO connection is a camera/controller path. It does not verify that an arm is safe to move. Keep the on-site E-stop operator and physical motion checks in place.
+
+In **Model Correction**, PICO left X freezes the autonomous policy and requests takeover. Align both controller wrists before human control begins. Right A/B label the correction success/failure, and a long left Y discards it. These mappings apply only while the correction runner owns the arms; Data Collection uses its own state machine.

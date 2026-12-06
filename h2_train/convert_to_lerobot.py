@@ -205,19 +205,25 @@ def cmd_convert(args):
     eps = []
     for ep in episodes_in(args.raw):
         d, meta = load_episode(ep)
+        frame_source = ("human" if meta.get("source") == "policy_to_human" else "all") if args.frame_source == "auto" else args.frame_source
+        if frame_source == "human":
+            # Older raw teleop episodes have no source tag; all their actions are human.
+            d = {**d, "data": [item for item in d["data"] if item.get("source", "human") == "human"]}
+        elif frame_source == "policy":
+            d = {**d, "data": [item for item in d["data"] if item.get("source") == "policy"]}
         review_path = ep / "debug_review.json"
         if not args.include_debug and review_path.exists():
             review = json.loads(review_path.read_text())
             if review.get("count_toward_formal_target") is False:
                 continue
         if meta.get("label", "unlabeled") in labels and len(d["data"]) >= args.min_frames:
-            eps.append((ep, d, meta))
+            eps.append((ep, d, meta, frame_source))
     if not eps:
         sys.exit(f"no episodes with labels {sorted(labels)}")
     line = GRASP_LINES[args.grasp_line]
 
     # image shapes from the first episode (all episodes must match)
-    ep0, d0, m0 = eps[0]
+    ep0, d0, m0, _ = eps[0]
     ck0 = {key: name for key, name in cam_keys(d0, m0).items() if name in cameras}
     if set(ck0.values()) != set(cameras):
         sys.exit(f"first episode has cameras {sorted(ck0.values())}, expected {sorted(cameras)}")
@@ -256,7 +262,7 @@ def cmd_convert(args):
                                features=features, use_videos=True, image_writer_threads=args.threads,
                                vcodec=args.vcodec)
     sidecar = []
-    for k, (ep, d, meta) in enumerate(eps):
+    for k, (ep, d, meta, frame_source) in enumerate(eps):
         a = arrays(d, line)
         ck = {key: name for key, name in cam_keys(d, meta).items() if name in cameras}
         if {v: None for v in ck.values()}.keys() != shapes.keys():
@@ -300,6 +306,7 @@ def cmd_convert(args):
         # perturbation marks: raw frame index -> index on the fps grid
         events = [dict(e, frame=int(np.argmin(np.abs(pick - e["frame"])))) for e in meta.get("events", [])]
         sidecar.append({"episode_index": len(sidecar), "source": str(ep), "label": meta.get("label", "unlabeled"),
+                        "frame_source": frame_source,
                         "num_frames": len(pick), "events": events,
                         # per output frame: source frame index in data.json and its wall-clock loop time
                         "raw_index": pick.tolist(), "t_wall": np.round(a["t"][pick], 4).tolist(),
@@ -326,6 +333,8 @@ def main():
     p.add_argument("--repo-id", default="parclab/h2_sharpa_bottle")
     p.add_argument("--fps", type=int, default=30, help="output rate; 15 halves the data (Cosmos recipe can subsample too)")
     p.add_argument("--labels", default="success", help="comma list: success,fail,unlabeled")
+    p.add_argument("--frame-source", choices=("auto", "all", "human", "policy"), default="auto",
+                   help="auto uses human frames for correction episodes and all frames for raw teleop episodes")
     p.add_argument("--include-debug", action="store_true", help="also include episodes whose debug_review.json excludes them from the formal target")
     p.add_argument("--cameras", default=",".join(CAMS), help="comma-separated camera names; e.g. head_left,wrist_left")
     p.add_argument("--image-size", type=int, default=None, help="letterbox all cameras to this square size")
