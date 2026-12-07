@@ -28,8 +28,8 @@ from pico_headset import connect_usb_vr, headset_status
 
 
 HERE = Path(__file__).resolve().parent
-MODEL = HERE / "runs/coffee_box_act_20261202/best_model"
-RECORD_DIR = HERE / "runs/coffee_box_act_20261202/live_trials"
+MODEL = HERE / "runs/coffee_box_act_all127_3cam_20261204/final_model"
+RECORD_DIR = MODEL.parent / "live_trials"
 MODEL_PORTS = {"act": 47020, "gr00t": 47021}
 SELECTED_MODEL_FILE = Path.home() / ".config/h2_act/selected_model"
 GR00T_HOST = os.environ.get("H2_GR00T_HOST", "parclab@100.68.14.12")
@@ -108,6 +108,10 @@ def policy_ping(port, expected):
             return None
         info = json.loads(result.stdout)
         if not info.get("ok") or info.get("model_type", "act") != expected or not info.get("record_dir"):
+            return None
+        if expected == "act" and (info.get("model") != str(MODEL) or
+                                  tuple(info.get("cameras", ())) !=
+                                  ("head_left", "wrist_left", "wrist_right")):
             return None
         if expected == "gr00t" and (info.get("error") or info.get("model") != GR00T_MODEL or
                                     info.get("prompt") != GR00T_PROMPT or
@@ -412,6 +416,7 @@ class Dashboard:
         result = {"pc2": False, "thor": False, "fsm": None, "thor_initialized": False,
                   "camera": False, "hands": False, "inference": bool(server_info),
                   "selected_model": selected_model, "inference_info": server_info,
+                  "act_checkpoint": str(MODEL),
                   "gr00t_checkpoint": GR00T_MODEL, "gr00t_prompt": GR00T_PROMPT,
                   "tunnel": False, "runner": None, "correction": None,
                   "record_dir": server_info.get("record_dir") if server_info else None,
@@ -581,7 +586,9 @@ class Dashboard:
                                  stderr=subprocess.STDOUT, start_new_session=True)
                 log.close()
             return "Loading the selected GB300 GR00T checkpoint and connecting its tunnel; wait for the checkpoint and prompt to appear"
-        existing = subprocess.run(["pgrep", "-f", "serve_act_policy.py --bind tcp://127.0.0.1:47020"],
+        if port_open(47020):
+            raise RuntimeError("ACT port 47020 is occupied by a different or unresponsive server; stop it before loading the latest checkpoint")
+        existing = subprocess.run(["pgrep", "-f", "serve_act_policy.py.*--bind tcp://127.0.0.1:47020"],
                                   text=True, capture_output=True, timeout=2)
         if existing.returncode == 0:
             return "Inference server is already loading; check its status"
@@ -589,7 +596,8 @@ class Dashboard:
             raise RuntimeError("ACT model directory is missing")
         log = open("/tmp/h2_act_inference_dashboard.log", "ab", buffering=0)
         subprocess.Popen([str(HERE / ".venv/bin/python"), "-u", "serve_act_policy.py",
-                          "--bind", "tcp://127.0.0.1:47020", "--record-dir", str(RECORD_DIR)],
+                          "--model", str(MODEL), "--bind", "tcp://127.0.0.1:47020",
+                          "--record-dir", str(RECORD_DIR)],
                          cwd=HERE, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                          start_new_session=True)
         log.close()

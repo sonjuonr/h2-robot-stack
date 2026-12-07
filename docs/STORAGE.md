@@ -7,8 +7,8 @@ The GitHub repository contains **code and documentation only**. It excludes raw 
 | Raw collection episodes | PC2 mounted `thinkplus` SSD, `<mountpoint>/h2_data/<task_name>/episode_*/` | Source for later ACT/GROOT/other training |
 | Dataset metadata | `<mountpoint>/h2_data/<task_name>/dataset.json` | Task instruction and collection round metadata |
 | Policy correction episodes | PC2 mounted `thinkplus` SSD, `<mountpoint>/h2_corrections/<name>/episode_*/` | Policy prefix plus PICO correction; separate from raw demonstrations |
-| Local ACT checkpoint | `h2_train/runs/coffee_box_act_20261202/best_model/` | `serve_act_policy.py` and web ACT Evaluation |
-| ACT trial files | `h2_train/runs/coffee_box_act_20261202/live_trials/` | Local evaluation evidence |
+| Local ACT checkpoint | `h2_train/runs/coffee_box_act_all127_3cam_20261204/final_model/` | Latest 127-episode, three-camera ACT model for web Evaluation and Correction |
+| ACT trial files | `h2_train/runs/coffee_box_act_all127_3cam_20261204/live_trials/` | Local evaluation evidence |
 | GR00T checkpoint | GB300 `/data/h2_gr00t/runs/coffee_box_gr00t_n17_all127_3cam_20261204/checkpoint-2000/` | Selected three-camera checkpoint; source and weights stay separate |
 | GR00T trial files | GB300 `/data/h2_gr00t/runs/coffee_box_gr00t_n17_all127_3cam_20261204/live_trials/` | GB300 evaluation evidence |
 | Temperature history | `h2_train/runs/h2_temperature_logs/` | Download from console's top panel |

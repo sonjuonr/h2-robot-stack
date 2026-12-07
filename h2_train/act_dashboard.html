@@ -493,7 +493,8 @@ function paint(s) {
   $('model-feedback').textContent=model==='gr00t'?
     (s.inference?`GR00T checkpoint: ${s.inference_info?.model||'connected'} · prompt: “${s.inference_info?.prompt||s.gr00t_prompt}” · recording: ${s.inference_info?.record_dir||'unavailable'}`:
       `GR00T checkpoint: ${s.gr00t_checkpoint} · prompt: “${s.gr00t_prompt}” · click Load GB300 inference. Runner start stays blocked until this exact model responds.`):
-    (s.inference?`ACT checkpoint: ${s.inference_info?.model||'connected'}`:'ACT checkpoint is not loaded.');
+    (s.inference?`ACT checkpoint: ${s.inference_info?.model||'connected'} · three cameras`:
+      `ACT checkpoint: ${s.act_checkpoint||'unavailable'} · three cameras · click Start ACT inference.`);
   $('inference').textContent=model==='gr00t'?'Load GB300 inference':'Start ACT inference';
   $('recording-label').textContent=activeTab==='data'?'Data collection':activeTab==='correction'?'Correction capture':`${modelName} trial`;
   const collector=s.collector, cp=collector?.phase, cs=collector?.session, collecting=Boolean(collector);

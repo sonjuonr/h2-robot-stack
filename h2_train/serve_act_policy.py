@@ -1,6 +1,7 @@
 """Serve the trained ACT policy on the GPU host to the H2 PC2 runner.
 
-Protocol: ZeroMQ REQ/REP multipart [JSON header, head-left JPEG, wrist-left JPEG].
+Protocol: ZeroMQ REQ/REP multipart [JSON header, head-left JPEG, wrist-left JPEG,
+optional wrist-right JPEG]. The required cameras come from the checkpoint.
 The reply is JSON {seq, action: 16 unnormalized values}. One request = one 30 Hz action.
 Run with the same LeRobot 0.4.4 environment used for training.
 """
@@ -28,7 +29,7 @@ class TrialRecorder:
         self.index = 0
         self.rows = None
 
-    def frame(self, seq, state, head_jpeg, wrist_jpeg, action, reset):
+    def frame(self, seq, state, head_jpeg, wrist_jpeg, right_jpeg, action, reset):
         if reset or self.trial is None:
             if self.rows is not None:
                 self.rows.close()
@@ -41,9 +42,13 @@ class TrialRecorder:
         stem = f"{int(seq):06d}"
         (self.trial / f"{stem}_head_left.jpg").write_bytes(head_jpeg)
         (self.trial / f"{stem}_wrist_left.jpg").write_bytes(wrist_jpeg)
-        self.rows.write(json.dumps({"seq": seq, "time": time.time(), "state": state.tolist(),
-                                    "action": action.tolist(), "head": f"{stem}_head_left.jpg",
-                                    "wrist": f"{stem}_wrist_left.jpg"}) + "\n")
+        row = {"seq": seq, "time": time.time(), "state": state.tolist(),
+               "action": action.tolist(), "head": f"{stem}_head_left.jpg",
+               "wrist": f"{stem}_wrist_left.jpg"}
+        if right_jpeg is not None:
+            (self.trial / f"{stem}_wrist_right.jpg").write_bytes(right_jpeg)
+            row["wrist_right"] = f"{stem}_wrist_right.jpg"
+        self.rows.write(json.dumps(row) + "\n")
 
     def close(self):
         if self.rows is not None:
@@ -59,7 +64,7 @@ def decode_rgb(jpeg):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--model", type=Path, default=Path(__file__).parent / "runs/coffee_box_act_20261202/best_model")
+    p.add_argument("--model", type=Path, default=Path(__file__).parent / "runs/coffee_box_act_all127_3cam_20261204/final_model")
     p.add_argument("--bind", default="tcp://0.0.0.0:47020")
     p.add_argument("--device", default="cuda")
     p.add_argument("--record-dir", type=Path, help="record live trial inputs and returned actions here")
@@ -71,14 +76,18 @@ def main():
         policy.config, pretrained_path=str(args.model),
         preprocessor_overrides={"device_processor": {"device": args.device}},
     )
+    camera_keys = tuple(k for k in policy.config.input_features if k.startswith("observation.images."))
+    cameras = tuple(k.removeprefix("observation.images.") for k in camera_keys)
+    if cameras not in (("head_left", "wrist_left"), ("head_left", "wrist_left", "wrist_right")):
+        raise ValueError(f"unsupported ACT camera set: {cameras}")
     # Complete the first CUDA inference before accepting robot requests. The
     # PC2 runner intentionally has a short action deadline during live motion.
     warm_image = torch.zeros((1, 3, 320, 320), dtype=torch.float32)
     warm_state = torch.zeros((1, 16), dtype=torch.float32)
     with torch.inference_mode():
-        post(policy.select_action(pre({"observation.images.head_left": warm_image,
-                                       "observation.images.wrist_left": warm_image.clone(),
-                                       "observation.state": warm_state})))
+        warm_obs = {key: warm_image.clone() for key in camera_keys}
+        warm_obs["observation.state"] = warm_state
+        post(policy.select_action(pre(warm_obs)))
     policy.reset()
     print("ACT first-inference warmup complete", flush=True)
     recorder = TrialRecorder(args.record_dir, args.model) if args.record_dir else None
@@ -94,10 +103,11 @@ def main():
             try:
                 if len(parts) == 1 and json.loads(parts[0]).get("ping"):
                     sock.send_json({"ok": True, "model_type": "act", "model": str(args.model),
+                                    "cameras": cameras,
                                     "record_dir": str(args.record_dir) if recorder else None})
                     continue
-                if len(parts) != 3:
-                    raise ValueError("expected header and two JPEG images")
+                if len(parts) != len(cameras) + 1:
+                    raise ValueError(f"expected header and {len(cameras)} JPEG images")
                 msg = json.loads(parts[0])
                 seq = msg["seq"]
                 state = np.asarray(msg["state"], np.float32)
@@ -105,17 +115,16 @@ def main():
                     raise ValueError("state must be 16 finite floats")
                 if msg.get("reset"):
                     policy.reset()
-                obs = {
-                    "observation.images.head_left": decode_rgb(parts[1]),
-                    "observation.images.wrist_left": decode_rgb(parts[2]),
-                    "observation.state": torch.from_numpy(state).unsqueeze(0),
-                }
+                obs = {key: decode_rgb(jpeg) for key, jpeg in zip(camera_keys, parts[1:])}
+                obs["observation.state"] = torch.from_numpy(state).unsqueeze(0)
                 with torch.inference_mode():
                     action = post(policy.select_action(pre(obs))).squeeze(0).detach().cpu().numpy()
                 if action.shape != (16,) or not np.isfinite(action).all():
                     raise ValueError("ACT produced invalid action")
                 if recorder is not None:
-                    recorder.frame(seq, state, parts[1], parts[2], action, bool(msg.get("reset")))
+                    recorder.frame(seq, state, parts[1], parts[2],
+                                   parts[3] if len(cameras) == 3 else None,
+                                   action, bool(msg.get("reset")))
                 reply = {"seq": seq, "action": action.tolist()}
             except Exception as exc:
                 reply = {"seq": seq, "error": str(exc)}

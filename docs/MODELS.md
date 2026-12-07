@@ -30,7 +30,7 @@ For the optional direct runner page, `Connect tunnels` in the console forwards P
 
 ## ACT
 
-In Model Evaluation, choose **ACT** and click **Use selected model**. Click **Start ACT inference**, wait for the matching server/recording status, then **Connect tunnels** and **Connect runner**. ACT uses parklab port 47020 and the local checkpoint under `h2_train/runs/coffee_box_act_20261202/best_model/`. The checkpoint is not in Git.
+In Model Evaluation, choose **ACT** and click **Use selected model**. Click **Start ACT inference**, wait for the matching server/recording status, then **Connect tunnels** and **Connect runner**. ACT uses parklab port 47020 and the latest local checkpoint under `h2_train/runs/coffee_box_act_all127_3cam_20261204/final_model/`. It was trained on 127 episodes and requires `head_left`, `wrist_left`, and `wrist_right` cameras. The dashboard verifies the exact checkpoint path and camera list before reporting ACT inference ready. Trial recordings go to the sibling `live_trials/` directory. The checkpoint is not in Git.
 
 ## GR00T on GB300
 
