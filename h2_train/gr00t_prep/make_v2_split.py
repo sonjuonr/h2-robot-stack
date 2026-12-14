@@ -100,12 +100,14 @@ def main() -> None:
     parser.add_argument("source", type=Path)
     parser.add_argument("split_json", type=Path)
     parser.add_argument("output_parent", type=Path)
+    parser.add_argument("--prefix", default="coffee_box")
+    parser.add_argument("--suffix", default="2cam_v2")
     args = parser.parse_args()
     split = json.loads(args.split_json.read_text())
     for name in ("train", "val"):
         make_split(
             args.source,
-            args.output_parent / f"coffee_box_{name}_2cam_v2",
+            args.output_parent / f"{args.prefix}_{name}_{args.suffix}",
             split[f"{name}_episode_indices"],
             split[f"{name}_sources"],
         )

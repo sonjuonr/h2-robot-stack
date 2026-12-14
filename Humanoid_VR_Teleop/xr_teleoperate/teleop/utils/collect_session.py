@@ -399,7 +399,7 @@ class CollectSession:
         return ["moving home..."]
 
 
-def draw_overlay(img, lines, binocular):
+def draw_overlay(img, lines, binocular, top_fraction=0.28):
     """Status text on a COPY of the head image (only for the headset; the recorded frame stays clean)."""
     import cv2
     out = img.copy()
@@ -407,7 +407,7 @@ def draw_overlay(img, lines, binocular):
     eyes = [(0, w // 2), (w // 2, w)] if binocular else [(0, w)]
     scale = max(0.45, h / 720.0)
     for x0, x1 in eyes:
-        y = int(0.28 * h)                       # upper-middle: readable without looking at the edge
+        y = int(top_fraction * h)
         for i, text in enumerate(lines):
             (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)
             x = x0 + (x1 - x0 - tw) // 2

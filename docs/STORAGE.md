@@ -1,13 +1,17 @@
 # Datasets, checkpoints and local state
 
-The GitHub repository contains **code and documentation only**. It excludes raw demonstrations, converted LeRobot datasets, videos, tactile dumps, trial recordings, model weights, training runs, temperature logs, private keys/certificates and access tokens. These remain on the SSDs or the training machine; a fresh clone cannot run ACT inference until its checkpoint is supplied separately.
+[Install ACT](MODELS.md#act) from the private GitHub release with `./fetch_act.py`. [GR00T](MODELS.md#gr00t-on-gb300) runs on GB300. The Git checkout holds code, configuration and documentation. Tokens, certificates, episode files, logs and weights stay outside Git history.
+
+The [public 39-episode release](https://huggingface.co/datasets/quanlongzhao/h2-coffee-box) includes both head and both wrist views plus tactile data. The two models use all 127 lab demonstrations with three views. The [GR00T report](../h2_train/gr00t_prep/ALL_3CAM_RUN.md) describes the four source folders and the split.
 
 | Data | Current expected path | Use |
 | --- | --- | --- |
 | Raw collection episodes | PC2 mounted `thinkplus` SSD, `<mountpoint>/h2_data/<task_name>/episode_*/` | Source for later ACT/GROOT/other training |
 | Dataset metadata | `<mountpoint>/h2_data/<task_name>/dataset.json` | Task instruction and collection round metadata |
 | Policy correction episodes | PC2 mounted `thinkplus` SSD, `<mountpoint>/h2_corrections/<name>/episode_*/` | Policy prefix plus PICO correction; separate from raw demonstrations |
-| Local ACT checkpoint | `h2_train/runs/coffee_box_act_all127_3cam_20261204/final_model/` | Latest 127-episode, three-camera ACT model for web Evaluation and Correction |
+| ACT training set | GB300 `/data/h2_act/datasets/coffee_box_all_3cam_v3.0/` | 127 demonstrations, LeRobot v3 |
+| GR00T training set | GB300 `/data/h2_gr00t/gr00t_prep/coffee_box_all127_train_3cam_v2/` | Same 127 demonstrations, LeRobot v2.1 |
+| Local ACT checkpoint | `h2_train/runs/coffee_box_act_all127_3cam_20261204/final_model/` | Three-camera policy for evaluation and correction |
 | ACT trial files | `h2_train/runs/coffee_box_act_all127_3cam_20261204/live_trials/` | Local evaluation evidence |
 | GR00T checkpoint | GB300 `/data/h2_gr00t/runs/coffee_box_gr00t_n17_all127_3cam_20261204/checkpoint-2000/` | Selected three-camera checkpoint; source and weights stay separate |
 | GR00T trial files | GB300 `/data/h2_gr00t/runs/coffee_box_gr00t_n17_all127_3cam_20261204/live_trials/` | GB300 evaluation evidence |

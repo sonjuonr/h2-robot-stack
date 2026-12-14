@@ -1,5 +1,7 @@
 # Coffee bottle into box: GR00T data preparation (2026-12-04)
 
+For the current 127-episode model see the [three-camera run](ALL_3CAM_RUN.md) and [GB300 setup](../../docs/MODELS.md#gr00t-on-gb300). This earlier preparation used 39 episodes.
+
 The local dataset is `../datasets/coffee_box_gr00t_3cam/`. It is GR00T-flavored LeRobot v2.1, with `meta/modality.json`, `meta/stats.json`, and `meta/relative_stats.json`. The intermediate LeRobot v3.0 dataset is preserved at `../datasets/coffee_box_gr00t_3cam_v3.0/`. Neither dataset was uploaded.
 
 | Item | Value |

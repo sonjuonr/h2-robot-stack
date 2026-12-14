@@ -14,10 +14,14 @@ case "$MODE" in
   *) echo "usage: $0 [wifi|usb]" >&2; exit 2 ;;
 esac
 
-if adb get-state >/dev/null 2>&1; then
-  adb reverse tcp:8012 tcp:8012 && echo "USB:  https://localhost:8012"
+PICO_SERIALS=$(adb devices -l 2>/dev/null | awk 'NR>1 && $2=="device" && ($0 ~ /product:sparrow/ || $0 ~ /model:A9210/) {print $1}')
+if [ -n "$PICO_SERIALS" ]; then
+  while IFS= read -r serial; do
+    [ -z "$serial" ] && continue
+    adb -s "$serial" reverse tcp:8012 tcp:8012 && echo "ADB ($serial): https://localhost:8012"
+  done <<< "$PICO_SERIALS"
 elif [ "$MODE" = usb ]; then
-  echo "no headset on adb" >&2; exit 1
+  echo "no PICO headset on adb" >&2; exit 1
 fi
 [ "$MODE" = wifi ] && echo "WiFi: https://$LAN_IP:8012/?ws=wss://$LAN_IP:8012   (PICO on FCCLab WiFi)"
 [ "$MODE" = wifi ] && echo "Remote (phone / Mac, --collect): http://$LAN_IP:8090/?t=<token printed by the teleop>"

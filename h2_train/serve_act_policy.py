@@ -14,6 +14,7 @@ import cv2
 import numpy as np
 import torch
 import zmq
+from lerobot.configs.policies import PreTrainedConfig
 from lerobot.policies.act.modeling_act import ACTPolicy
 from lerobot.policies.factory import make_pre_post_processors
 
@@ -69,7 +70,11 @@ def main():
     p.add_argument("--device", default="cuda")
     p.add_argument("--record-dir", type=Path, help="record live trial inputs and returned actions here")
     args = p.parse_args()
-    policy = ACTPolicy.from_pretrained(str(args.model)).to(args.device).eval()
+    config = PreTrainedConfig.from_pretrained(str(args.model), local_files_only=True)
+    # The full checkpoint includes ResNet. Avoid a separate torchvision download.
+    config.pretrained_backbone_weights = None
+    config.device = args.device
+    policy = ACTPolicy.from_pretrained(str(args.model), config=config, strict=True)
     if policy.config.n_action_steps != 5 or policy.config.chunk_size != 30:
         raise ValueError("runner expects the trained ACT 30/5 action schedule")
     pre, post = make_pre_post_processors(

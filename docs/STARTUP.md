@@ -14,13 +14,11 @@ The lab needs working SSH access from parklab to Thor and PC2, Python 3.12 and `
 
 ## One-time installation or code update
 
-From the repository root on parklab:
+[Clone and start the web console](../README.md#clone-and-start) to inspect the dashboard. For a new PC2/Thor deployment or an intentional update, run the following from the clone root while robot controllers are stopped. The deployment uses rsync with `--delete` in the synchronized code directories. Preserve any local PC2 edits first.
 
 ```bash
-cd h2_train
-uv sync
-cd ../Humanoid_VR_Teleop/xr_teleoperate
-THOR=unitree@10.1.100.213 bash teleop/h2_real/deploy.sh
+uv sync --project h2_train --frozen
+THOR=unitree@10.1.100.213 bash Humanoid_VR_Teleop/xr_teleoperate/teleop/h2_real/deploy.sh
 ```
 
 `deploy.sh` copies the PC2 teleoperation tree and Thor service scripts; it starts no robot process. It expects the existing local `~/.config/xr_teleoperate/` certificate files for Vuer, and keeps the PC2 `h2_real/home_pose.json` calibration file. On a fresh machine, provision that certificate and the external SDKs before deployment. Run `teleop/h2_real/setup_pc2.sh` on PC2 and `init_act_thor.sh` only after the corresponding dependencies are present. `setup_pc2.sh` creates the `h2tele` Conda environment and imports its libraries; `setup_thor.sh` creates Thor's camera Python environment. Both are installation steps, not motion commands.
@@ -39,7 +37,7 @@ THOR=unitree@10.1.100.213 bash teleop/h2_real/deploy.sh
 4. If Thor restarted, use the console's **Initialize Thor hardware** command in your own terminal. The source for `~/h2_teleop/init_act_thor.sh` is in this repository. Enter the Thor sudo password in that terminal; wait for `THOR_SUDO_OK`, then click **Recheck status**. That script loads camera modules, restarts `nvargus-daemon`, and configures the tactile network aliases. It does not command robot joints. If the driver bundle is missing or camera devices fail to appear, resolve that before starting cameras.
 5. Click **Start cameras** and **Start hand service**. Check the live statuses. If a prior policy HOLD left the hand reset marker, first Park the runner and use **Reset hand service after Park** with fingers clear.
 6. If collecting raw data, connect the `thinkplus` exFAT SSD to PC2. Click **Mount USB on PC2**. If PC2 asks for sudo, copy the displayed command, execute it in your parklab terminal, enter the password there, then click **Recheck status**. The console checks the partition label, mountpoint, write access, root-device separation and free space. No data goes into GitHub.
-7. Continue in the desired tab: [Model Evaluation](WEB_CONSOLE.md#model-evaluation) or [Data Collection](WEB_CONSOLE.md#data-collection).
+7. Continue in [Model Evaluation](WEB_CONSOLE.md#model-evaluation), [Data Collection](WEB_CONSOLE.md#data-collection) or [Model Correction](WEB_CONSOLE.md#model-correction).
 
 For manual PC2/Thor commands and the original controller details, see [`h2_real/RUNBOOK.md`](../Humanoid_VR_Teleop/xr_teleoperate/teleop/h2_real/RUNBOOK.md). Its early suspended-mode notes are historical; the console above is the current standing workflow.
 

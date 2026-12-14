@@ -1,18 +1,10 @@
 # Model selection, GR00T bridge, and page URLs
 
-All commands below start **software services**. They do not move H2. Motion still requires the console's live prerequisites and on-site checks. Deploy current PC2 code before using the model selector:
+## Start the console
+
+Run the following from the [cloned repository](../README.md) on the operator computer. For hardware use, first check the [PC2 and Thor setup](STARTUP.md).
 
 ```bash
-cd /home/quanlong/Desktop/robot_cam_shots/Humanoid_VR_Teleop/xr_teleoperate
-THOR=unitree@10.1.100.213 bash teleop/h2_real/deploy.sh
-```
-
-If working from a fresh GitHub clone, substitute that clone's `Humanoid_VR_Teleop/xr_teleoperate` path.
-
-## Start the web console on parklab
-
-```bash
-cd /home/quanlong/Desktop/robot_cam_shots
 ./start_dashboard.sh
 ```
 
@@ -22,25 +14,38 @@ The launcher prints a private tokenized URL on `127.0.0.1:8092`. That **one web 
 | --- | --- | --- |
 | Operator console / model evaluation | `#act` | H2 setup, ACT/GR00T selection, policy start, HOLD, recovery, Park |
 | Data collection | `#data` | USB SSD, PICO, independent raw episode collection |
-| Direct PC2 runner controls | `http://127.0.0.1:8091/?t=<PC2 token>` | Optional simple page; available only while a runner is active and port 8091 is forwarded |
+| Model correction | `#correction` | Freeze an attempt, align both wrists and record PICO interventions |
 
-The `#act` suffix is a historical tab ID; it now contains both ACT and GR00T. The data tab collects raw episodes for any model and does not require either model server. Do not commit or publish the tokenized URLs.
+The `#act` tab contains both ACT and GR00T. The data tab collects raw episodes for any model and does not require either model server. Do not commit or publish the tokenized URLs.
 
 For the optional direct runner page, `Connect tunnels` in the console forwards PC2 port 8091 to parklab. The token lives at `~/.config/h2_act/web_token` **on PC2**. Fetch it over SSH after the runner starts and append it to `http://127.0.0.1:8091/?t=`. The dashboard itself already provides the same runner controls, so port 8091 is optional for normal use.
 
 ## ACT
 
-In Model Evaluation, choose **ACT** and click **Use selected model**. Click **Start ACT inference**, wait for the matching server/recording status, then **Connect tunnels** and **Connect runner**. ACT uses parklab port 47020 and the latest local checkpoint under `h2_train/runs/coffee_box_act_all127_3cam_20261204/final_model/`. It was trained on 127 episodes and requires `head_left`, `wrist_left`, and `wrist_right` cameras. The dashboard verifies the exact checkpoint path and camera list before reporting ACT inference ready. Trial recordings go to the sibling `live_trials/` directory. The checkpoint is not in Git.
+From the repository root, use Python 3.12 and the GitHub CLI signed in with read access to this repository. Run this once per clone.
+
+```bash
+./fetch_act.py
+```
+
+This installs the [30,000-step checkpoint](https://github.com/sonjuonr/h2-robot-stack/releases/tag/act-127-3cam-30000) and the saved processors. The script checks every file against the [SHA-256 list](../h2_train/act_127.sha256) before installing. Repeat runs verify the existing copy. With lab SSH access and rsync, `./fetch_act.py --gb300` installs the same files from the training machine. The local service requires a CUDA GPU.
+
+In Model Evaluation, choose **ACT** and click **Use selected model**. Click **Start ACT inference**, wait for the matching server/recording status, then **Connect tunnels** and **Connect runner**. ACT uses parklab port 47020 and the latest local checkpoint under `h2_train/runs/coffee_box_act_all127_3cam_20261204/final_model/`. It was trained on 127 episodes and requires `head_left`, `wrist_left`, and `wrist_right` cameras. The dashboard verifies the exact checkpoint path and camera list before reporting ACT inference ready. Trial recordings go to the sibling `live_trials/` directory. The release files live outside Git history.
 
 ## GR00T on GB300
 
 The selected GB300 checkpoint is `coffee_box_gr00t_n17_all127_3cam_20261204/checkpoint-2000`, fine-tuned on 127 episodes. It uses `head_left`, `wrist_left`, and `wrist_right`, plus 16 measured arm/grasp values. Its single training task prompt is **`Place the coffee bottle into the box.`** (from the training dataset's `meta/tasks.jsonl`). The H2 action modality predicts 16 frames; the base model's 40-frame capacity is a maximum, not this checkpoint's H2 action length. The bridge returns absolute arm targets and grasp commands to the PC2 runner, which applies joint limits, tracking checks, action age checks, and latched HOLD. GR00T trials record on GB300.
 
-The dashboard's **Load GB300 inference** button starts this checkpoint server and its SSH tunnel automatically after the bridge is present on GB300. To deploy the bridge from parklab:
+The lab GB300 already has the bridge, its environment, model cache and checkpoint. From the operator computer, verify SSH access and the model index before choosing **Load GB300 inference**.
 
 ```bash
-scp /home/quanlong/Desktop/robot_cam_shots/h2_train/serve_gr00t_policy.py \
-  parclab@100.68.14.12:/data/h2_gr00t/serve_gr00t_policy.py
+ssh -o BatchMode=yes parclab@100.68.14.12 'test -s /data/h2_gr00t/runs/coffee_box_gr00t_n17_all127_3cam_20261204/checkpoint-2000/model.safetensors.index.json'
+```
+
+For a new GB300 installation, provision the [training environment and model files](../h2_train/gr00t_prep/ALL_3CAM_RUN.md) first. Copy the bridge from the repository root while the inference service is stopped.
+
+```bash
+scp h2_train/serve_gr00t_policy.py parclab@100.68.14.12:/data/h2_gr00t/serve_gr00t_policy.py
 ```
 
 For manual startup on GB300, use the same environment as training. The CUDA 12.9 NVRTC preload is required for the GB300 GPU; without it, the first action prediction fails with `invalid value for --gpu-architecture`:

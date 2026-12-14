@@ -1,8 +1,9 @@
-"""Evaluate one N1.7 checkpoint on the 7 ACT-matched held-out H2 episodes."""
+"""Run open-loop action evaluation on every episode in a prepared H2 dataset."""
 
 import argparse
 import importlib.util
 import json
+from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +21,7 @@ def main() -> None:
     parser.add_argument("--dataset-path", required=True, type=Path)
     parser.add_argument("--modality-config-path", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--validation-overlaps-training", action="store_true")
     args = parser.parse_args()
 
     spec = importlib.util.spec_from_file_location("h2_sharpa_eval_config", args.modality_config_path)
@@ -39,8 +41,17 @@ def main() -> None:
         dataset_path=str(args.dataset_path),
         modality_configs=policy.get_modality_config(),
     )
+    source_path = args.dataset_path / "meta/source_episodes.jsonl"
+    sources = (
+        [json.loads(line) for line in source_path.read_text().splitlines()]
+        if source_path.exists()
+        else None
+    )
+    if sources is not None and len(sources) != len(loader):
+        raise ValueError("source episode metadata does not match evaluation dataset")
     args.output_dir.mkdir(parents=True, exist_ok=True)
     results = []
+    grouped = defaultdict(list)
     for traj_id in range(len(loader)):
         mse, mae = evaluate_single_trajectory(
             policy,
@@ -51,13 +62,27 @@ def main() -> None:
             execution_horizon=16,
             save_plot_path=str(args.output_dir / f"traj_{traj_id}.jpeg"),
         )
-        results.append({"traj_id": traj_id, "mse": float(mse), "mae": float(mae)})
+        row = {"traj_id": traj_id, "mse": float(mse), "mae": float(mae)}
+        if sources is not None:
+            source_name = sources[traj_id]["source_name"]
+            row["source_name"] = source_name
+            grouped[source_name.split("/", 1)[0]].append(row)
+        results.append(row)
     report = {
         "model_path": str(args.model_path),
         "dataset_path": str(args.dataset_path),
+        "validation_overlaps_training": args.validation_overlaps_training,
         "episodes": len(results),
         "average_mse": float(np.mean([row["mse"] for row in results])),
         "average_mae": float(np.mean([row["mae"] for row in results])),
+        "by_source_group": {
+            group: {
+                "episodes": len(rows),
+                "average_mse": float(np.mean([row["mse"] for row in rows])),
+                "average_mae": float(np.mean([row["mae"] for row in rows])),
+            }
+            for group, rows in sorted(grouped.items())
+        },
         "results": results,
     }
     (args.output_dir / "metrics.json").write_text(json.dumps(report, indent=2) + "\n")

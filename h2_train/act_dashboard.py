@@ -24,7 +24,7 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
-from pico_headset import connect_usb_vr, headset_status
+from pico_headset import connect_usb_vr, connect_wifi_vr, enable_wifi_adb, headset_status
 
 
 HERE = Path(__file__).resolve().parent
@@ -592,8 +592,8 @@ class Dashboard:
                                   text=True, capture_output=True, timeout=2)
         if existing.returncode == 0:
             return "Inference server is already loading; check its status"
-        if not MODEL.is_dir():
-            raise RuntimeError("ACT model directory is missing")
+        if not (MODEL / "model.safetensors").is_file():
+            raise RuntimeError("ACT checkpoint missing. Run ./fetch_act.py in the project root, then try again.")
         log = open("/tmp/h2_act_inference_dashboard.log", "ab", buffering=0)
         subprocess.Popen([str(HERE / ".venv/bin/python"), "-u", "serve_act_policy.py",
                           "--model", str(MODEL), "--bind", "tcp://127.0.0.1:47020",
@@ -614,7 +614,7 @@ class Dashboard:
         if collector.returncode == 0:
             raise RuntimeError("Park and release the data collector before resetting hands")
         command = ("pid=$(pgrep -f '^python3 /home/unitree/h2_teleop/thor_sharpa_hand_server.py --tactile$' | head -n 1); "
-                   "test -n \"$pid\" || exit 2; kill -TERM \"$pid\"; "
+                   "test -n \"$pid\" || exit 0; kill -TERM \"$pid\"; "
                    "for i in $(seq 1 30); do kill -0 \"$pid\" 2>/dev/null || exit 0; sleep 1; done; "
                    "exit 3")
         result = remote(THOR, command, timeout=38)
@@ -708,14 +708,78 @@ class Dashboard:
                 "root=os.path.join(mount,'h2_corrections')\n"
                 "os.makedirs(root,exist_ok=True)\n"
                 "folder=os.path.join(root,name)\n"
-                "os.mkdir(folder)\n"
-                "with open(os.path.join(folder,'dataset.json'),'x') as f:json.dump(json.loads(metadata),f,indent=2)\n"
-                "print(folder)")
+                "wanted=json.loads(metadata)\n"
+                "if os.path.exists(folder):\n"
+                " p=os.path.join(folder,'dataset.json')\n"
+                " if not os.path.isfile(p):raise SystemExit('Folder exists without dataset.json; choose a new name')\n"
+                " try:\n"
+                "  with open(p) as f: existing=json.load(f)\n"
+                " except (OSError,ValueError):raise SystemExit('Existing dataset.json is unreadable; choose a new name')\n"
+                " if any(existing.get(k)!=wanted.get(k) for k in ('dataset','kind','task_goal','model')):\n"
+                "  raise SystemExit('Dataset name already belongs to a different task or model; choose a new name')\n"
+                " print('EXISTING '+folder)\n"
+                "else:\n"
+                " os.mkdir(folder)\n"
+                " with open(os.path.join(folder,'dataset.json'),'x') as f:json.dump(wanted,f,indent=2)\n"
+                " print('CREATED '+folder)")
         out = remote(PC2, "python3 -c " + shlex.quote(code) + " " +
                      shlex.join([state["usb_mountpoint"], name, json.dumps(metadata)]), timeout=10)
         if out.returncode:
             raise RuntimeError((out.stderr or out.stdout).strip()[-300:] or "Correction dataset creation failed")
-        return "Created independent correction dataset: " + out.stdout.strip()
+        outcome, folder = out.stdout.strip().split(" ", 1)
+        return (("Existing correction dataset is ready: " if outcome == "EXISTING" else
+                 "Created independent correction dataset: ") + folder)
+
+    def correction_dataset_info(self, name):
+        """Read-only validation of a selected correction folder on the PC2 SSD."""
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", name or ""):
+            return {"exists": False, "valid": False, "reason": "Enter a valid dataset name"}
+        state = self.status()
+        if not state.get("usb_mounted"):
+            return {"exists": False, "valid": False, "reason": "Mount the PC2 SSD first"}
+        path = state["usb_mountpoint"].rstrip("/") + "/h2_corrections/" + name
+        code = ("import json,os,sys\n"
+                "p=sys.argv[1]\n"
+                "if not os.path.isdir(p):print(json.dumps({'exists':False}))\n"
+                "else:\n"
+                " f=os.path.join(p,'dataset.json')\n"
+                " try:\n"
+                "  with open(f) as h:m=json.load(h)\n"
+                "  print(json.dumps({'exists':True,'metadata':m}))\n"
+                " except (OSError,ValueError):print(json.dumps({'exists':True,'metadata':None}))")
+        out = remote(PC2, "python3 -c " + shlex.quote(code) + " " + shlex.quote(path), timeout=6)
+        if out.returncode:
+            raise RuntimeError("Could not inspect correction dataset on PC2")
+        info = json.loads(out.stdout)
+        metadata = info.get("metadata")
+        info["valid"] = bool(isinstance(metadata, dict) and
+                             metadata.get("kind") == "policy_to_human_correction" and
+                             metadata.get("dataset") == name)
+        return info
+
+    def correction_datasets(self):
+        """List existing correction datasets without changing SSD contents."""
+        state = self.status()
+        if not state.get("usb_mounted"):
+            return []
+        root = state["usb_mountpoint"].rstrip("/") + "/h2_corrections"
+        code = ("import json,os,sys\n"
+                "root=sys.argv[1];items=[]\n"
+                "if os.path.isdir(root):\n"
+                " for name in os.listdir(root):\n"
+                "  p=os.path.join(root,name,'dataset.json')\n"
+                "  if not os.path.isfile(p):continue\n"
+                "  try:\n"
+                "   with open(p) as f:m=json.load(f)\n"
+                "   if m.get('kind')!='policy_to_human_correction' or m.get('dataset')!=name:continue\n"
+                "   items.append({'name':name,'model':m.get('model'),'task_goal':m.get('task_goal'),\n"
+                "    'created_at':m.get('created_at'),'modified_at':os.stat(p).st_mtime})\n"
+                "  except (OSError,ValueError,TypeError):continue\n"
+                "print(json.dumps(sorted(items,key=lambda x:x['modified_at'],reverse=True)))")
+        out = remote(PC2, "python3 -c " + shlex.quote(code) + " " + shlex.quote(root), timeout=6)
+        if out.returncode:
+            raise RuntimeError("Could not list correction datasets on PC2")
+        return json.loads(out.stdout)
 
     def _start_correction(self, state, settings):
         if state.get("runner") or state.get("collector") or state.get("correction"):
@@ -738,8 +802,12 @@ class Dashboard:
         if check.returncode:
             raise RuntimeError("Create the correction dataset on the mounted SSD first")
         metadata = json.loads(check.stdout)
-        if metadata.get("kind") != "policy_to_human_correction":
-            raise RuntimeError("Selected folder is not a correction dataset")
+        if metadata.get("kind") != "policy_to_human_correction" or metadata.get("dataset") != name:
+            raise RuntimeError("Selected folder is not a valid correction dataset")
+        if metadata.get("model") != self.selected_model:
+            raise RuntimeError("Correction dataset model does not match the selected policy")
+        if metadata.get("task_goal") != (settings.get("correction_goal") or "").strip():
+            raise RuntimeError("Correction dataset task instruction does not match the selected dataset")
         existing = remote(PC2, "pgrep -f '^python -u h2_real/run_act_policy.py|^python -u h2_real/run_correction_policy.py|^python -u teleop_hand_and_arm.py .*--collect'", timeout=6)
         if existing.returncode == 0:
             raise RuntimeError("Another PC2 arm controller is still running")
@@ -755,6 +823,9 @@ class Dashboard:
         out = remote(PC2, "bash -lc " + shlex.quote(command), timeout=12)
         if out.returncode:
             raise RuntimeError((out.stderr or out.stdout).strip()[-500:])
+        # A launched runner may enable the hands and exit before the next status poll.
+        # Require a verified hand-service reset before any later arm-owner launch.
+        self.require_hand_reset()
         return "Correction runner starting at side pose; PICO service should appear on port 8012"
 
     @staticmethod
@@ -762,8 +833,9 @@ class Dashboard:
         """Sync the exact reviewed files before launch; keep PC2's previous copies."""
         root = HERE.parent / "Humanoid_VR_Teleop/xr_teleoperate/teleop"
         names = ("h2_real/run_act_policy.py", "h2_real/act_web.py",
-                 "h2_real/run_correction_policy.py", "h2_real/correction_web.py",
-                 "televuer/src/televuer/televuer.py")
+                 "h2_real/run_correction_policy.py", "h2_real/relative_clutch.py",
+                 "h2_real/correction_web.py",
+                 "televuer/src/televuer/televuer.py", "utils/collect_session.py")
         target_root = "/home/unitree/h2_teleop/xr_teleoperate/teleop"
         for name in names:
             source = root / name
@@ -813,17 +885,18 @@ class Dashboard:
         log.close()
         return "PICO tunnel launch requested; wait for the status indicator"
 
-    def _connect_pico_headset(self, state):
+    def _connect_pico_headset(self, state, mode="adb"):
         collector = state.get("collector") or {}
         if collector.get("phase") in ("record", "align", "home_move"):
             raise RuntimeError("Finish the current episode or movement before reloading PICO VR")
         correction = state.get("correction") or {}
-        if correction.get("phase") in ("preparing", "running", "intervention_align", "human_control", "parking"):
+        if correction.get("phase") in ("preparing", "running", "intervention_paused", "human_standby", "human_align", "human_control",
+                                       "resuming_policy", "label_pending", "parking"):
             raise RuntimeError("HOLD and finish Model Correction before reloading PICO VR")
         if not state.get("pc2"):
             raise RuntimeError("PC2 is offline")
         if not state.get("pico_service"):
-            raise RuntimeError("PC2 PICO service on port 8012 is offline. Connect the data collector first, then open PICO VR")
+            raise RuntimeError("PC2 PICO service on port 8012 is offline. Start the collector, correction runner, or view test first, then open PICO VR")
         if not state.get("pico_tunnel"):
             self._start_pico_tunnel()
             for _ in range(20):
@@ -832,7 +905,15 @@ class Dashboard:
                 time.sleep(0.25)
         if not port_open(8012):
             raise RuntimeError("PICO tunnel is not listening; check /tmp/h2_collect_pico_dashboard.log")
-        return connect_usb_vr()
+        if mode == "wifi":
+            headset = headset_status()
+            if not headset.get("adb_connected"):
+                return ("PC2 PICO service and Wi-Fi tunnel are ready. No ADB transport is available to open "
+                        "the headset browser remotely. Open https://10.1.100.29:8012/?ws=wss://10.1.100.29:8012 "
+                        "in PICO, enter Virtual Reality, then confirm both eyes and controller tracking.")
+            if headset.get("physical_usb_connected") and not headset.get("wifi_adb_connected"):
+                enable_wifi_adb()
+        return connect_wifi_vr() if mode == "wifi" else connect_usb_vr()
 
     def _create_dataset(self, state, settings):
         if state.get("collector") or state.get("runner") or state.get("correction"):
@@ -1095,13 +1176,15 @@ class Dashboard:
             finally:
                 self.invalidate()
         if name.startswith("correction_") and name.removeprefix("correction_") in (
-                "prepare", "start", "intervene", "hold", "success", "failure", "discard", "park"):
+                "prepare", "start", "reset", "intervene", "begin_human", "activate_human", "resume", "hold",
+                "success", "failure", "discard", "park"):
             command = name.removeprefix("correction_")
             if command == "failure":
                 command = "failure"
             if command in ("prepare", "start") and not self.ground_confirmed:
                 raise RuntimeError("Confirm both feet are firmly grounded first")
-            if command in ("prepare", "start", "success", "failure", "discard", "park"):
+            if command in ("prepare", "start", "reset", "begin_human", "activate_human", "resume",
+                           "success", "failure", "discard", "park"):
                 self.require_checks(checks, ("correction_grounded", "correction_arms", "correction_hands", "correction_estop"))
             if command == "start":
                 self.require_checks(checks, ("correction_video_verified",))
@@ -1164,7 +1247,11 @@ class Dashboard:
             elif name == "connect_pico":
                 message = self._start_pico_tunnel()
             elif name == "connect_pico_headset":
-                message = self._connect_pico_headset(state)
+                message = self._connect_pico_headset(state, mode="adb")
+            elif name == "connect_pico_wifi":
+                message = self._connect_pico_headset(state, mode="wifi")
+            elif name == "enable_pico_wifi_adb":
+                message = enable_wifi_adb()
             elif name == "create_dataset":
                 message = self._create_dataset(state, settings)
             elif name == "start_collector":
@@ -1220,14 +1307,12 @@ class Dashboard:
 
 
 def make_handler(dashboard, token):
-    page = (HERE / "act_dashboard.html").read_text()
-
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
             pass
 
         def reply(self, code, body, kind="application/json; charset=utf-8"):
-            data = json.dumps(body).encode() if isinstance(body, dict) else body.encode()
+            data = json.dumps(body).encode() if isinstance(body, (dict, list)) else body.encode()
             self.send_response(code)
             self.send_header("Content-Type", kind)
             self.send_header("Cache-Control", "no-store")
@@ -1245,11 +1330,27 @@ def make_handler(dashboard, token):
             if path == "/":
                 if not self.authorized(True):
                     return self.reply(403, {"error": "Invalid dashboard token"})
-                return self.reply(200, page, "text/html; charset=utf-8")
+                return self.reply(200, (HERE / "act_dashboard.html").read_text(),
+                                  "text/html; charset=utf-8")
             if path == "/api/status":
                 if not self.authorized():
                     return self.reply(403, {"error": "Invalid dashboard token"})
                 return self.reply(200, dashboard.status())
+            if path == "/api/correction-dataset":
+                if not self.authorized():
+                    return self.reply(403, {"error": "Invalid dashboard token"})
+                name = parse_qs(urlsplit(self.path).query).get("name", [""])[0]
+                try:
+                    return self.reply(200, dashboard.correction_dataset_info(name))
+                except (RuntimeError, ValueError, subprocess.TimeoutExpired, OSError) as exc:
+                    return self.reply(503, {"error": str(exc)})
+            if path == "/api/correction-datasets":
+                if not self.authorized():
+                    return self.reply(403, {"error": "Invalid dashboard token"})
+                try:
+                    return self.reply(200, dashboard.correction_datasets())
+                except (RuntimeError, ValueError, subprocess.TimeoutExpired, OSError) as exc:
+                    return self.reply(503, {"error": str(exc)})
             if path == "/api/temperature":
                 if not self.authorized():
                     return self.reply(403, {"error": "Invalid dashboard token"})
@@ -1290,13 +1391,15 @@ def make_handler(dashboard, token):
 
 def main():
     p = argparse.ArgumentParser()
+    p.add_argument("--host", default="127.0.0.1",
+                   help="listen address; use 0.0.0.0 only on a trusted local network")
     p.add_argument("--port", type=int, default=8092)
     p.add_argument("--grounded-confirmed", action="store_true",
                    help="use only after the on-site operator confirmed grounded conditions in this session")
     args = p.parse_args()
     token = get_or_create_token()
     dashboard = Dashboard(grounded=args.grounded_confirmed)
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(dashboard, token))
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(dashboard, token))
     threading.Thread(target=dashboard.temperature_loop, name="h2-temperature-log", daemon=True).start()
     print(f"H2 dashboard: http://127.0.0.1:{args.port}/?t={token}", flush=True)
     server.serve_forever()

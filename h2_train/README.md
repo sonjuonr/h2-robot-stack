@@ -1,5 +1,9 @@
 # h2_train
 
+当前三相机版本使用 127 条演示。请先看[克隆与启动说明](../README.md)、[模型加载](../docs/MODELS.md)和[数据位置](../docs/STORAGE.md)。训练脚本分别为 [ACT](run_act_all127_gb300.sh) 和 [GR00T](gr00t_prep/run_gr00t_all_3cam_gb300.sh)。[GR00T 训练报告](gr00t_prep/ALL_3CAM_RUN.md)记录了训练集与监测集重叠的情况。
+
+## 早期数据转换与训练记录
+
 把 H2 + Sharpa 遥操数据转成 LeRobot v3（ACT / Cosmos3 训练用）。**整体进展和规划见 [PROGRESS.md](PROGRESS.md)**。字段说明见 [DATA_SPEC.md](DATA_SPEC.md)，
 采集流程见 `Humanoid_VR_Teleop/xr_teleoperate/teleop/h2_real/RUNBOOK.md` 的“采集日”一节。
 

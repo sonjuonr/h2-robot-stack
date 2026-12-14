@@ -25,7 +25,7 @@ export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
 mkdir -p "$RUN_DIR"
 cd "$REPO_DIR"
 
-exec "$PYTHON" gr00t/experiment/launch_finetune.py \
+exec "$PYTHON" "$PREP_DIR/launch_with_cuda.py" gr00t/experiment/launch_finetune.py \
   --base-model-path nvidia/GR00T-N1.7-3B \
   --dataset-path "$DATASET_DIR" \
   --embodiment-tag NEW_EMBODIMENT \

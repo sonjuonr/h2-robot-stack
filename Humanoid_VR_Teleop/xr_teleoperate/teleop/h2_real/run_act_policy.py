@@ -64,7 +64,7 @@ class HandClient:
     def __init__(self, host, port):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setblocking(False)
-        self.addr = (host, port)
+        self.addr = (socket.gethostbyname(host), port)
         self.seq = 0
         self.last_reply = 0.0
         self.q = np.zeros((2, 22))
@@ -73,6 +73,8 @@ class HandClient:
         self.supports_freeze = False
         self.latched_hold = False
         self.frozen = False
+        self.bad_replies = 0
+        self.foreign_replies = 0
         self.lock = threading.Lock()
 
     def _send(self):
@@ -92,10 +94,21 @@ class HandClient:
             self._send()
         while True:
             try:
-                reply = json.loads(self.sock.recv(65536))
+                packet, sender = self.sock.recvfrom(65536)
             except BlockingIOError:
                 break
-            hands = reply.get("hands", {})
+            if sender != self.addr:
+                self.foreign_replies += 1
+                continue
+            try:
+                reply = json.loads(packet)
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                self.bad_replies += 1
+                continue
+            if not isinstance(reply, dict) or not isinstance(reply.get("hands"), dict):
+                self.bad_replies += 1
+                continue
+            hands = reply["hands"]
             self.supports_freeze = "hold_measured" in reply.get("features", [])
             self.latched_hold = bool(reply.get("hold", False))
             if "left" in hands and "right" in hands:
@@ -501,11 +514,15 @@ def main():
         if thread is None and sys.stdin.isatty():
             thread = threading.Thread(target=keyboard, args=(gate,), daemon=True)
             thread.start()
+        last_hand_warning = 0.0
         while not gate.exit.is_set():
             try:
                 hands.tick(hands.grasp)
-            except OSError:
-                pass
+            except Exception as hand_error:
+                # Preserve the HOLD loop and arm publisher even if hand telemetry fails.
+                if time.monotonic() - last_hand_warning >= 5.0:
+                    print(f"Hand feedback unavailable in HOLD: {hand_error}", flush=True)
+                    last_hand_warning = time.monotonic()
             time.sleep(DT)
         gate.arm.ctrl_dual_arm_go_home(target=gate.arm.park_q(), release=True)
         sdk.disable()

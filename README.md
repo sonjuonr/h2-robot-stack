@@ -1,44 +1,39 @@
-# H2 robot operations stack
+# H2 pick-and-place operator console
 
-This repository is a source snapshot of the H2 + Sharpa real-robot workflow: PC2 teleoperation and raw demonstration collection, Thor camera/hand services, the local operator dashboard, ACT training/inference code, and a GR00T N1.7 inference bridge. It keeps the two source directories side by side because the dashboard uses that layout.
+Run PICO teleoperation, record demonstrations, and evaluate ACT or GR00T N1.7 on the Unitree H2 with Sharpa hands. The trained task is **Place the coffee bottle into the box.**
 
-**Start here:** [Power-on and deployment](docs/STARTUP.md) → [Web console guide](docs/WEB_CONSOLE.md) → [Model selection and GB300 setup](docs/MODELS.md) → [PICO connection and troubleshooting](docs/PICO.md) → [Data and model storage](docs/STORAGE.md).
+## Clone and start
 
-On the configured parklab machine, after provisioning the dependencies in the startup guide:
+Use a Linux operator PC with GitHub access to this private repository, [uv](https://docs.astral.sh/uv/) and Python 3.12. The first launch installs the pinned dependencies from `h2_train/uv.lock`, including PyTorch. Allow several GB for the environment.
 
 ```bash
 git clone https://github.com/sonjuonr/h2-robot-stack.git
-cd h2-robot-stack/h2_train && uv sync
-cd .. && ./start_dashboard.sh
+cd h2-robot-stack
+./start_dashboard.sh
 ```
 
-Open the tokenized loopback URL printed by the launcher. A fresh clone can operate the Data Collection page once PC2/Thor are deployed. Model Evaluation and Model Correction require the selected ACT or GR00T checkpoint and its inference service.
+Open the private URL printed by the launcher on this computer. It uses port `8092` by default. Leave that terminal running. The console reads status on startup. Opening it does not start a policy or move the robot. Missing devices show as offline.
 
-```text
-Humanoid_VR_Teleop/
-  xr_teleoperate/teleop/h2_real/   # H2 runner, Thor services, deploy/setup scripts
-  xr_teleoperate/teleop/           # PC2 teleoperation and collection code
-  xr_teleoperate/assets/h2/       # H2 URDF and meshes needed by IK
-  third_party_unitree_sdk2_python/
-h2_train/
-  act_dashboard.py + .html        # English operator web console
-  pico_headset.py                 # USB headset helper
-  serve_act_policy.py             # GPU inference server
-  serve_gr00t_policy.py           # GB300 GR00T checkpoint bridge
-  convert_to_lerobot.py           # Raw episode conversion
-  train_act_tensorboard.py        # ACT training entry point
-experiments/
-  h2_ik/                        # Earlier IK and Isaac prototypes (source only)
-  pico_teleop/                  # Earlier PICO prototype (source only)
-start_dashboard.sh                 # Local web console launcher
-```
+| Console tab | What you need | Guide |
+| --- | --- | --- |
+| Model Evaluation · `#act` | ACT on the operator GPU or GR00T on GB300 | [Model setup](docs/MODELS.md) |
+| Data Collection · `#data` | PICO, PC2, Thor and the recording SSD. No checkpoint required. | [Teleoperation and recording](docs/WEB_CONSOLE.md#data-collection) |
+| Model Correction · `#correction` | A policy, PICO and the SSD | [Experimental takeover and failure report](h2_train/CORRECTION_GUIDE.md) |
 
-The dashboard runs on the **parklab computer**. PC2 sends H2 arm commands; Thor serves cameras and Sharpa hands. The web console has three independent tabs: **Model Evaluation**, **Data Collection**, and **Model Correction**. Model Evaluation selects ACT or GR00T before connecting the runner. Data Collection produces raw episodes for later model training; it does not require either model checkpoint. Model Correction records a policy attempt followed by a PICO operator correction for offline imitation learning; see [h2_train/CORRECTION_GUIDE.md](h2_train/CORRECTION_GUIDE.md). The selected GB300 GR00T checkpoint is trained on 127 episodes with the head-left, left-wrist, and right-wrist cameras; its task prompt and launch steps are in [docs/MODELS.md](docs/MODELS.md).
+For **ACT**, run `./fetch_act.py` in a second terminal from the repository root. It uses an authenticated GitHub CLI to download the [private ACT release](https://github.com/sonjuonr/h2-robot-stack/releases/tag/act-127-3cam-30000) and verifies all files. Lab users with GB300 SSH access can run `./fetch_act.py --gb300` instead. Choose **ACT → Use selected model → Start ACT inference**.
 
-`experiments/` preserves earlier H2 prototype code. It is not part of the live startup path; large Isaac, vendor and generated assets are not bundled.
+For **GR00T**, the console uses SSH to run the existing three-camera `checkpoint-2000` on GB300. Check access with `ssh -o BatchMode=yes parclab@100.68.14.12 true`. Choose **GR00T → Use selected model → Load GB300 inference**. [Model setup](docs/MODELS.md) lists the remote paths and bridge.
 
-Raw/converted datasets, episode videos, model weights, trial outputs, logs, access tokens, certificates, machine environments, and the vendor camera bundle/Sharpa SDK are deliberately excluded. The three vendored Python components (`televuer`, `teleimager`, `dex-retargeting`) retain their own licenses in their source directories. The original upstream teleoperation code is under `Humanoid_VR_Teleop/xr_teleoperate/`; H2-specific changes are in that tree.
+**Before operating H2**, follow [installation and power-on](docs/STARTUP.md), [PICO setup](docs/PICO.md) and the [console guide](docs/WEB_CONSOLE.md). PC2 runs the arm controller. Thor supplies cameras and hand feedback. Real operation needs the lab network, provisioned hardware, a clear arm path and an operator at the physical E-stop. Only one tab can own arm control. Web HOLD is a software pause.
 
-> Real-robot operation requires an on-site operator, a staffed physical E-stop, and the safety conditions shown in the console. Web HOLD is a software command and is not an emergency stop. Run only one of Model Evaluation, Data Collection, and Model Correction at a time.
+**Correction remains experimental.** During mid-task takeover on 8 December the projected controller motion produced unexpected arm movement. The revised wrist mapping has passed offline tests only.
 
-The network addresses, hostnames, certificate locations, and SSD label reflect the current lab. Update them for another installation. This snapshot was packaged without commanding the robot; hardware startup must be verified on site.
+## Demonstrations and training
+
+The [public coffee-box dataset](https://huggingface.co/datasets/quanlongzhao/h2-coffee-box) contains the first 39 raw demonstrations, four camera views and tactile data. Both current checkpoints used 127 demonstrations (39,454 frames at 30 Hz), three cameras and a 16-value state. The [storage guide](docs/STORAGE.md) covers the larger lab dataset, checkpoints, trials and corrections.
+
+- [ACT training launcher](h2_train/run_act_all127_gb300.sh) and [local inference service](h2_train/serve_act_policy.py)
+- [GR00T training report](h2_train/gr00t_prep/ALL_3CAM_RUN.md), [launcher](h2_train/gr00t_prep/run_gr00t_all_3cam_gb300.sh) and [inference bridge](h2_train/serve_gr00t_policy.py)
+- [Raw data conversion](h2_train/convert_to_lerobot.py) and [data fields](h2_train/DATA_SPEC.md)
+
+Keep `Humanoid_VR_Teleop/` and `h2_train/` together so the console can find the PC2 scripts. External SDKs, camera drivers, certificates, access tokens, raw data, trial logs and checkpoints stay outside Git history. Vendored TeleVuer, TeleImager and dex-retargeting retain their licenses. Earlier IK and PICO prototypes live in `experiments/`.

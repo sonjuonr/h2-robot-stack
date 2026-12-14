@@ -39,7 +39,11 @@ def start_correction_web(gate, host="127.0.0.1", port=8093):
                 return self.respond(403, {"error": "invalid token"})
             name = urlsplit(self.path).path.removeprefix("/api/")
             callbacks = {"prepare": gate.request_prepare, "start": gate.request_start,
+                         "reset": gate.request_reset,
                          "intervene": lambda: gate.request_intervene("web button"),
+                         "begin_human": gate.request_begin_human,
+                         "activate_human": gate.request_activate_human,
+                         "resume": gate.request_resume,
                          "hold": lambda: gate.latch("web button") or True,
                          "success": lambda: gate.request_label("success"),
                          "failure": lambda: gate.request_label("fail"),

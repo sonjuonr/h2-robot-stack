@@ -6,7 +6,7 @@ The working route is **PICO → parklab → SSH tunnel through Thor → PC2 Vuer
 
 1. On parklab, connect the PICO USB cable and verify that `adb devices` shows an authorized device. Accept the USB debugging dialog in the headset if needed.
 2. In the Data Collection tab, click **Connect PICO tunnel**. Mount the SSD and click **Connect data collector**; wait until the PC2 service on port 8012 is online.
-3. Click **Open current page + VR on USB PICO**. This sets ADB reverse, leaves any stale VR view, opens the current Vuer page and enters Virtual Reality. If using WiFi instead, open the WiFi URL in the PICO browser and enter Virtual Reality there.
+3. Choose **Open PICO VR (ADB reverse)** to use the local headset URL. For direct Wi-Fi, use **Open PICO VR (Wi-Fi Direct)** or enter the lab URL manually in the PICO browser and enter Virtual Reality. Check the dashboard for current WebXR controller events.
 4. Check the headset itself: left and right eyes both show continuously changing live video, no checkerboard or black screen, and the overlay matches the current collector state. Only then tick the **fresh live video** checkbox and begin an episode.
 
 The manual tunnel is `THOR=unitree@10.1.100.213 bash Humanoid_VR_Teleop/xr_teleoperate/teleop/h2_real/pico_tunnel.sh wifi` from this repository root; use `usb` for a USB-only bind. Keep it running, or let the console manage it.
@@ -15,7 +15,7 @@ The manual tunnel is `THOR=unitree@10.1.100.213 bash Humanoid_VR_Teleop/xr_teleo
 
 | Symptom | Check and action |
 | --- | --- |
-| Headset still shows an older scene | Check collector state and Vuer service, then use **Open current page + VR** to leave the stale view and reload the current page. A previous page can stay visible even when a tunnel connects. |
+| Headset still shows an older scene | Check collector state and Vuer service, then use **Open PICO VR (ADB reverse)** to leave the stale view and reload the current page. A previous page can stay visible even when a tunnel connects. |
 | `adb devices` lists nothing or `unauthorized` | Check the USB cable and debugging authorization in PICO; reconnect the cable, then retry the page/VR button. |
 | Tunnel online but no headset session | Confirm the PC2 collector is connected and its port 8012 service is online. Open the page in the headset and enter Virtual Reality. A TCP listener alone is insufficient. |
 | One eye is checkerboard or black | Stop before recording. Check Thor camera service, each eye's camera stream, and Vuer image routing. A temporary duplicate-eye workaround used in an earlier session does not survive a browser restart. Resume only after both eyes show fresh video. |
@@ -24,4 +24,4 @@ The manual tunnel is `THOR=unitree@10.1.100.213 bash Humanoid_VR_Teleop/xr_teleo
 
 PICO connection is a camera/controller path. It does not verify that an arm is safe to move. Keep the on-site E-stop operator and physical motion checks in place.
 
-In **Model Correction**, PICO left X freezes the autonomous policy and requests takeover. Align both controller wrists before human control begins. Right A/B label the correction success/failure, and a long left Y discards it. These mappings apply only while the correction runner owns the arms; Data Collection uses its own state machine.
+The [Model Correction guide](../h2_train/CORRECTION_GUIDE.md) describes the separate intervention controls, wrist alignment, confirmation and grip behavior. The revised projection still needs a physical retest.
