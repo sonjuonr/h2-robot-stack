@@ -1,6 +1,6 @@
 # Datasets, checkpoints and local state
 
-[Install ACT](MODELS.md#act) from the private GitHub release with `./fetch_act.py`. [GR00T](MODELS.md#gr00t-on-gb300) runs on GB300. The Git checkout holds code, configuration and documentation. Tokens, certificates, episode files, logs and weights stay outside Git history.
+[Install ACT](MODELS.md#act) from GitHub Releases with `./fetch_act.py`. [GR00T](MODELS.md#gr00t-on-gb300) runs on GB300. Its public checkpoint is available via `./fetch_gr00t.py`. The Git checkout holds code, configuration and documentation. Tokens, certificates, episode files, logs and weights stay outside Git history.
 
 The [public 39-episode release](https://huggingface.co/datasets/quanlongzhao/h2-coffee-box) includes both head and both wrist views plus tactile data. The two models use all 127 lab demonstrations with three views. The [GR00T report](../h2_train/gr00t_prep/ALL_3CAM_RUN.md) describes the four source folders and the split.
 

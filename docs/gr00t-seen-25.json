@@ -1,0 +1,180 @@
+{
+  "validation_overlaps_training": true,
+  "episodes": 25,
+  "average_mse": 0.003976695043966174,
+  "average_mae": 0.024266323521733284,
+  "by_source_group": {
+    "coffee_into_box_20261201": {
+      "episodes": 8,
+      "average_mse": 0.004867119248956442,
+      "average_mae": 0.02753109368495643
+    },
+    "groot_colelction_1": {
+      "episodes": 10,
+      "average_mse": 0.002990254433825612,
+      "average_mae": 0.02194470353424549
+    },
+    "ramdom_pick_and_place": {
+      "episodes": 4,
+      "average_mse": 0.004000341636128724,
+      "average_mae": 0.023410904686897993
+    },
+    "right_hand_pick_and_place": {
+      "episodes": 3,
+      "average_mse": 0.004858837074910601,
+      "average_mae": 0.024439561491211254
+    }
+  },
+  "results": [
+    {
+      "traj_id": 0,
+      "mse": 0.0047392169944942,
+      "mae": 0.02808764949440956,
+      "source_name": "coffee_into_box_20261201/episode_0005"
+    },
+    {
+      "traj_id": 1,
+      "mse": 0.007185227703303099,
+      "mae": 0.033480897545814514,
+      "source_name": "coffee_into_box_20261201/episode_0006"
+    },
+    {
+      "traj_id": 2,
+      "mse": 0.0029314677231013775,
+      "mae": 0.02661246620118618,
+      "source_name": "coffee_into_box_20261201/episode_0015"
+    },
+    {
+      "traj_id": 3,
+      "mse": 0.007048645056784153,
+      "mae": 0.02878480963408947,
+      "source_name": "coffee_into_box_20261201/episode_0016"
+    },
+    {
+      "traj_id": 4,
+      "mse": 0.005647686775773764,
+      "mae": 0.02890988625586033,
+      "source_name": "coffee_into_box_20261201/episode_0020"
+    },
+    {
+      "traj_id": 5,
+      "mse": 0.004257469438016415,
+      "mae": 0.026211732998490334,
+      "source_name": "coffee_into_box_20261201/episode_0035"
+    },
+    {
+      "traj_id": 6,
+      "mse": 0.003523163264617324,
+      "mae": 0.024289287626743317,
+      "source_name": "coffee_into_box_20261201/episode_0036"
+    },
+    {
+      "traj_id": 7,
+      "mse": 0.003604077035561204,
+      "mae": 0.023872019723057747,
+      "source_name": "coffee_into_box_20261201/episode_0039"
+    },
+    {
+      "traj_id": 8,
+      "mse": 0.00402093818411231,
+      "mae": 0.026776963844895363,
+      "source_name": "groot_colelction_1/episode_0004"
+    },
+    {
+      "traj_id": 9,
+      "mse": 0.003796772100031376,
+      "mae": 0.024122832342982292,
+      "source_name": "groot_colelction_1/episode_0007"
+    },
+    {
+      "traj_id": 10,
+      "mse": 0.001725314068607986,
+      "mae": 0.020512964576482773,
+      "source_name": "groot_colelction_1/episode_0010"
+    },
+    {
+      "traj_id": 11,
+      "mse": 0.002404996193945408,
+      "mae": 0.02002180926501751,
+      "source_name": "groot_colelction_1/episode_0030"
+    },
+    {
+      "traj_id": 12,
+      "mse": 0.003943862393498421,
+      "mae": 0.02510174922645092,
+      "source_name": "groot_colelction_1/episode_0035"
+    },
+    {
+      "traj_id": 13,
+      "mse": 0.0024583986960351467,
+      "mae": 0.020686715841293335,
+      "source_name": "groot_colelction_1/episode_0038"
+    },
+    {
+      "traj_id": 14,
+      "mse": 0.0023323206696659327,
+      "mae": 0.020273108035326004,
+      "source_name": "groot_colelction_1/episode_0039"
+    },
+    {
+      "traj_id": 15,
+      "mse": 0.0018523334292694926,
+      "mae": 0.017041198909282684,
+      "source_name": "groot_colelction_1/episode_0044"
+    },
+    {
+      "traj_id": 16,
+      "mse": 0.00251130573451519,
+      "mae": 0.02035692147910595,
+      "source_name": "groot_colelction_1/episode_0052"
+    },
+    {
+      "traj_id": 17,
+      "mse": 0.004856302868574858,
+      "mae": 0.02455277182161808,
+      "source_name": "groot_colelction_1/episode_0055"
+    },
+    {
+      "traj_id": 18,
+      "mse": 0.007464529946446419,
+      "mae": 0.02773716114461422,
+      "source_name": "ramdom_pick_and_place/episode_0009"
+    },
+    {
+      "traj_id": 19,
+      "mse": 0.002945183077827096,
+      "mae": 0.021617544814944267,
+      "source_name": "ramdom_pick_and_place/episode_0016"
+    },
+    {
+      "traj_id": 20,
+      "mse": 0.0028569314163178205,
+      "mae": 0.021030355244874954,
+      "source_name": "ramdom_pick_and_place/episode_0027"
+    },
+    {
+      "traj_id": 21,
+      "mse": 0.002734722103923559,
+      "mae": 0.02325855754315853,
+      "source_name": "ramdom_pick_and_place/episode_0029"
+    },
+    {
+      "traj_id": 22,
+      "mse": 0.004743157420307398,
+      "mae": 0.02499391883611679,
+      "source_name": "right_hand_pick_and_place/episode_0007"
+    },
+    {
+      "traj_id": 23,
+      "mse": 0.006814556661993265,
+      "mae": 0.02671952173113823,
+      "source_name": "right_hand_pick_and_place/episode_0018"
+    },
+    {
+      "traj_id": 24,
+      "mse": 0.00301879714243114,
+      "mae": 0.021605243906378746,
+      "source_name": "right_hand_pick_and_place/episode_0023"
+    }
+  ]
+}

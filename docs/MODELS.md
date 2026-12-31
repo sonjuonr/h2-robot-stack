@@ -22,7 +22,7 @@ For the optional direct runner page, `Connect tunnels` in the console forwards P
 
 ## ACT
 
-From the repository root, use Python 3.12 and the GitHub CLI signed in with read access to this repository. Run this once per clone.
+From the repository root, use Python 3.12. Public downloads do not require GitHub CLI or login. Run this once per clone.
 
 ```bash
 ./fetch_act.py
@@ -33,6 +33,22 @@ This installs the [30,000-step checkpoint](https://github.com/sonjuonr/h2-robot-
 In Model Evaluation, choose **ACT** and click **Use selected model**. Click **Start ACT inference**, wait for the matching server/recording status, then **Connect tunnels** and **Connect runner**. ACT uses parklab port 47020 and the latest local checkpoint under `h2_train/runs/coffee_box_act_all127_3cam_20261204/final_model/`. It was trained on 127 episodes and requires `head_left`, `wrist_left`, and `wrist_right` cameras. The dashboard verifies the exact checkpoint path and camera list before reporting ACT inference ready. Trial recordings go to the sibling `live_trials/` directory. The release files live outside Git history.
 
 ## GR00T on GB300
+
+### Public inference checkpoint
+
+On the inference host, clone this repository and run the following with Python 3.11+ and at least 13 GiB free.
+
+```bash
+./fetch_gr00t.py
+```
+
+The [release](https://github.com/sonjuonr/h2-robot-stack/releases/tag/gr00t-n17-127-3cam-2000) contains 19 standard Safetensors shards, their index, model and processor configuration, embodiment IDs, normalization statistics and NVIDIA notices. The original GB300 checkpoint has three larger shards. All 1,030 tensors retain their exact values and dtypes. Keep the two layouts in separate directories. The release omits training state and optimizer files.
+
+The script checks [SHA-256 hashes](../h2_train/gr00t_127.sha256) and installs under `h2_train/runs/coffee_box_gr00t_n17_all127_3cam_20261204/checkpoint-2000/`. Use `--dest /new/path/checkpoint-2000` to override it. After an interruption, rerun the same command to reuse completed files. Set `H2_GR00T_MODEL` on the operator PC to the **absolute path on the inference host** before starting the console. The script only downloads weights. You still need the pinned [Isaac-GR00T environment](../h2_train/gr00t_prep/ALL_3CAM_RUN.md), its Cosmos-Reason2-2B dependencies and the bridge. The lab host already has these and the original checkpoint.
+
+Derived from [NVIDIA GR00T-N1.7-3B](https://huggingface.co/nvidia/GR00T-N1.7-3B). Built on NVIDIA Cosmos. See the [NVIDIA Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/) and the LICENSE and NOTICE files included in the release.
+
+### Lab deployment
 
 The selected GB300 checkpoint is `coffee_box_gr00t_n17_all127_3cam_20261204/checkpoint-2000`, fine-tuned on 127 episodes. It uses `head_left`, `wrist_left`, and `wrist_right`, plus 16 measured arm/grasp values. Its single training task prompt is **`Place the coffee bottle into the box.`** (from the training dataset's `meta/tasks.jsonl`). The H2 action modality predicts 16 frames; the base model's 40-frame capacity is a maximum, not this checkpoint's H2 action length. The bridge returns absolute arm targets and grasp commands to the PC2 runner, which applies joint limits, tracking checks, action age checks, and latched HOLD. GR00T trials record on GB300.
 
